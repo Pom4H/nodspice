@@ -63,6 +63,8 @@ export function formatTime(value: number): string {
 
 export function componentValue(component: CircuitComponent): string {
   switch (component.kind) {
+    case 'opamp':
+      return formatEngineering(component.properties.gain, 'V/V');
     case 'resistor':
       return formatEngineering(component.properties.resistance, 'Ω');
     case 'capacitor':

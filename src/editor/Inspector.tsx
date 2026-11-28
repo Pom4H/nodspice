@@ -96,6 +96,9 @@ function ComponentFields({
   onUpdate: (component: CircuitComponent) => void;
 }) {
   switch (component.kind) {
+    case 'opamp':
+      return <EngineeringField label="Open-loop gain" value={component.properties.gain} unit="V/V" min={1}
+        onValue={(gain) => onUpdate({ ...component, properties: { gain } })} />;
     case 'resistor':
       return (
         <EngineeringField

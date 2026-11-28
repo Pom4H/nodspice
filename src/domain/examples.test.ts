@@ -60,3 +60,16 @@ describe('hardware wallet power example', () => {
     expect(endpoints).toContain('r-sign.b->g-wallet.gnd');
   });
 });
+
+import { compileCircuit } from './netlist';
+
+test('DraftDrive exposes three distinct, driven op-amp outputs', () => {
+  const doc = cloneExample('draftdrive');
+  const c = compileCircuit(doc);
+  expect(c.diagnostics).toEqual([]);
+  const amps = c.input.elements.filter(e => e.type === 'vcvs');
+  expect(amps).toHaveLength(4);
+  expect(new Set(doc.audioProbes?.map(p=>c.portToNode[p.componentId+':'+p.portId])).size).toBe(3);
+  expect(amps.find(e=>e.id==='U3')?.controlNegative).toBe(c.portToNode['U3:out']);
+  expect(amps.find(e=>e.id==='U4')?.controlNegative).toBe(c.portToNode['U4:out']);
+});

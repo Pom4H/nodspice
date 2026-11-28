@@ -1,0 +1,28 @@
+DraftDrive - 3-band splitter reconstructed from the screenshot
+* All voltages are deviations from Vref (small-signal ground).
+* buf is an ideal source. Linear op-amps have gain 1e6 and no rail limits.
+Vtest buf tone DC 0 AC 1
+Btones tone 0 V=0.1*(sin(2*pi*100*time)*(time<0.05)+sin(2*pi*600*(time-0.05))*(time>=0.05)*(time<0.10)+sin(2*pi*5000*(time-0.10))*(time>=0.10))
+R1 buf a 9100
+R5 a u3p 9100
+C5 a low 100e-9
+C2 u3p 0 47e-9
+E3 low 0 u3p low 1e6
+R6 buf b 7500
+R7 b u4p 7500
+C7 b lp2 22e-9
+C6 u4p 0 10e-9
+E4 lp2 0 u4p lp2 1e6
+R13 low u5m 10000
+R15 mid u5m 10000
+R14 lp2 u5p 10000
+R19 u5p 0 10000
+E5 mid 0 u5p u5m 1e6
+R16 lp2 u6m 10000
+R18 high u6m 10000
+R17 buf u6p 10000
+R20 u6p 0 10000
+E6 high 0 u6p u6m 1e6
+.ac dec 200 10 40000
+.tran 2u 150m 0 2u
+.end

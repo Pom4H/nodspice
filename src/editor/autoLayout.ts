@@ -25,6 +25,7 @@ const KIND_ORDER: Record<CircuitComponent['kind'], number> = {
   voltageSource: 0,
   currentSource: 1,
   switch: 2,
+  opamp: 4,
   resistor: 3,
   diode: 4,
   capacitor: 5,

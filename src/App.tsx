@@ -21,6 +21,9 @@ import { usePlayback } from './hooks/usePlayback';
 import { snapshotAt, useSimulation } from './hooks/useSimulation';
 import { applyTheme, loadTheme, toggleTheme, type ThemeMode } from './theme';
 
+import { AudioBench } from './audio/AudioBench';
+import { demoClip, type Clip } from './audio/source';
+
 const STORAGE_KEY = 'nodspice.document.v1';
 type InitialState = {
   document: CircuitDocument;
@@ -49,7 +52,11 @@ function loadInitialState(): InitialState {
       };
     }
     const parsed: unknown = JSON.parse(stored);
-    if (isCircuitDocument(parsed)) return { document: parsed, exampleId: null };
+    if (isCircuitDocument(parsed)) {
+      const requested = new URLSearchParams(location.search).get('example');
+      const id = EXAMPLES.find(e=>e.id===requested && e.document.name===parsed.name)?.id ?? null;
+      return {document:parsed, exampleId:id};
+    }
   } catch {
     // Fall through to the bundled starter circuit.
   }
@@ -73,6 +80,15 @@ function wireExists(wires: Wire[], first: TerminalRef, second: TerminalRef): boo
 
 export default function App() {
   const [initial] = useState(loadInitialState);
+  const audioLocation = () => location.hash === '#audio' || (!location.hash && new URLSearchParams(location.search).get('view') === 'audio');
+  const [audioView,setAudioView] = useState(audioLocation);
+  const [audioClip,setAudioClip] = useState<Clip|null>(null);
+  useEffect(() => {
+    const sync = () => setAudioView(audioLocation());
+    window.addEventListener('hashchange',sync);
+    return () => window.removeEventListener('hashchange',sync);
+  },[]);
+  useEffect(()=>{if(audioView&&!audioClip)setAudioClip(demoClip());},[audioView,audioClip]);
   const [document, setDocument] = useState<CircuitDocument>(initial.document);
   const [exampleId, setExampleId] = useState<ExampleId | null>(initial.exampleId);
   const [selected, setSelected] = useState<SelectedItem>(null);
@@ -92,7 +108,7 @@ export default function App() {
   const playback = usePlayback(
     frameCount,
     playbackDuration,
-    playing && Boolean(transient),
+    playing && !audioView && Boolean(transient),
     playbackSpeed,
   );
   const snapshot = useMemo(
@@ -272,7 +288,7 @@ export default function App() {
 
   const chooseExample = (id: ExampleId) => {
     setExampleId(id);
-    setDocument(autoLayoutCircuit(cloneExample(id)));
+    setDocument(id==='draftdrive'?cloneExample(id):autoLayoutCircuit(cloneExample(id)));
     setSelected(null);
     setPendingPort(null);
     setPlaying(true);
@@ -294,6 +310,7 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if(audioView) return;
       const target = event.target as HTMLElement | null;
       if (target?.matches('input, textarea, select, [contenteditable="true"]')) return;
       if (event.key === 'Escape') {
@@ -311,7 +328,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [deleteSelection, transient]);
+  }, [deleteSelection, transient, audioView]);
 
   const exportDocument = () => {
     const blob = new Blob([JSON.stringify(document, null, 2)], {
@@ -363,6 +380,8 @@ export default function App() {
     ? `${formatCurrent(runPeak.magnitude)} · ${formatTime(runPeak.time)}`
     : 'No transient peak';
 
+  if(audioView && audioClip) return <AudioBench circuit={document} example={exampleId} onExample={chooseExample}
+    clip={audioClip} onClip={setAudioClip} onEditor={()=>{location.hash='editor';setAudioView(false);}}/>;
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -399,7 +418,7 @@ export default function App() {
           </span>
         </div>
 
-        <div className="topbar-actions">
+        <div className="topbar-actions"><button type="button" className="audio-entry" onClick={()=>{location.hash='audio';setAudioView(true);}}>Audio bench</button>
           <button
             type="button"
             className="theme-toggle"

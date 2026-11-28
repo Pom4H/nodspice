@@ -115,6 +115,9 @@ export function compileCircuit(document: CircuitDocument): CompiledCircuit {
 
   const elements = document.components.flatMap<SolverElement>((component) => {
     switch (component.kind) {
+      case 'opamp':
+        return [{ type: 'vcvs', id: component.id, positive: node(component,'out'), negative:'0',
+          controlPositive: node(component,'plus'), controlNegative: node(component,'minus'), gain:component.properties.gain }];
       case 'resistor':
         return [
           {
@@ -207,6 +210,8 @@ function componentCurrentPorts(component: CircuitComponent): [string, string] | 
       return ['from', 'to'];
     case 'diode':
       return ['anode', 'cathode'];
+    case 'opamp':
+      return ['out', '$reference'];
     case 'ground':
       return null;
   }

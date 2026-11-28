@@ -115,6 +115,28 @@ The present solver is intentionally small and auditable. It is suitable for inte
 
 The UI/graph boundary is designed so a future ngspice-compatible engine can implement the same solver adapter.
 
+
+## Audio bench
+
+Open **Audio bench** in the editor, or launch the DraftDrive example with
+`?example=draftdrive&view=audio`. Play the built-in groove, drop an audio
+file, or record a microphone take. Microphone access requires HTTPS or localhost.
+**Live input** opens a device selector for microphones or line inputs. Its scope
+and monitor bus run as blocks arrive. Choose **Listen live** to enable headphone
+monitoring. Closing the panel releases the device. Recordings and decoded files stay in the browser. The bench previews the first
+30 seconds as 48 kHz mono, with 1 V of input drive at full scale.
+
+Select a monitor bus during playback to compare the same passage. DraftDrive
+exposes the low, mid and high outputs of its four-op-amp network. **Routing** selects a voltage source and a probe in a custom schematic. Existing
+DC sources keep their bias. Playback and WAV export use the AC voltage relative
+to each output's operating point. The volume slider only affects monitoring.
+WAV export is mono 16-bit PCM and clips values outside ±1 V.
+
+A worker runs the Rust/WASM transient model off the UI thread. Linear circuits
+reuse a discrete state transition assembled from the MNA stamps. Diodes use
+the nonlinear solve for each sample. Op-amps are ground-referenced linear VCVSs
+with editable open-loop gain. Supply rails, slew rate and bandwidth are unmodelled.
+
 ## License
 
 MIT.

@@ -6,6 +6,9 @@ import type {
 
 type WasmSolverModule = {
   default: (input?: RequestInfo | URL | Response | BufferSource | WebAssembly.Module) => Promise<unknown>;
+  AudioProcessor: new (input: SolverCircuitInput, source: string, probes: string[], rate: number) => {
+    process(samples: Float32Array): Float32Array; free(): void;
+  };
   engine_version: () => string;
   solve_dc: (input: SolverCircuitInput) => SolveResult;
   simulate_transient: (
@@ -42,4 +45,9 @@ export async function simulateTransient(
   steps: number,
 ): Promise<TransientResult> {
   return (await loadModule()).simulate_transient(input, timestep, steps);
+}
+
+export async function audioProcessor(input: SolverCircuitInput, source: string, probes: string[], rate: number) {
+  const { AudioProcessor } = await loadModule();
+  return new AudioProcessor(input, source, probes, rate);
 }

@@ -1,3 +1,4 @@
+pub mod audio;
 use crate::model::{CircuitInput, Element, SolveResult, TransientResult};
 use std::collections::{BTreeMap, BTreeSet};
 use thiserror::Error;
@@ -8,6 +9,8 @@ const INITIAL_CAPACITOR_RESISTANCE: f64 = 1e-9;
 
 #[derive(Debug, Error)]
 pub enum SolverError {
+    #[error("Audio simulation did not converge")]
+    AudioConvergence,
     #[error("{0} must be finite and positive")]
     InvalidValue(String),
     #[error("timestep must be finite and positive")]
@@ -93,6 +96,18 @@ pub fn simulate_transient(
     timestep: f64,
     steps: usize,
 ) -> Result<TransientResult, SolverError> {
+    simulate_driven(input, timestep, steps, |_, _| {})
+}
+
+pub fn simulate_driven(
+    input: &CircuitInput,
+    timestep: f64,
+    steps: usize,
+    mut drive: impl FnMut(&mut [Element], f64),
+) -> Result<TransientResult, SolverError> {
+    let mut driven = input.clone();
+    drive(&mut driven.elements, 0.0);
+    let input = &mut driven;
     validate(input)?;
     if !timestep.is_finite() || timestep <= 0.0 {
         return Err(SolverError::InvalidTimestep);
@@ -140,6 +155,7 @@ pub fn simulate_transient(
     let mut max_iterations = initial.iterations;
 
     for step_index in 1..=steps {
+        drive(&mut input.elements, step_index as f64 * timestep);
         let result = solve_step(
             input,
             &topology,
@@ -216,8 +232,13 @@ fn stamp_system(
     let size = topology.nodes.len() + topology.voltage_sources.len();
     let mut system = LinearSystem::new(size);
 
-    for index in 0..topology.nodes.len() {
-        system.matrix[index][index] += input.options.gmin;
+    for (index, row) in system
+        .matrix
+        .iter_mut()
+        .take(topology.nodes.len())
+        .enumerate()
+    {
+        row[index] += input.options.gmin;
     }
 
     let mut source_offset = 0;
@@ -260,10 +281,10 @@ fn stamp_system(
                 *current,
             ),
             Element::VoltageSource {
-                positive,
-                negative,
-                voltage,
-                ..
+                positive, negative, ..
+            }
+            | Element::Vcvs {
+                positive, negative, ..
             } => {
                 let branch = topology.nodes.len() + source_offset;
                 source_offset += 1;
@@ -275,7 +296,23 @@ fn stamp_system(
                     system.matrix[negative][branch] -= 1.0;
                     system.matrix[branch][negative] -= 1.0;
                 }
-                system.rhs[branch] += voltage;
+                match element {
+                    Element::VoltageSource { voltage, .. } => system.rhs[branch] += voltage,
+                    Element::Vcvs {
+                        control_positive,
+                        control_negative,
+                        gain,
+                        ..
+                    } => {
+                        if let Some(i) = node_index(topology, input, control_positive) {
+                            system.matrix[branch][i] -= gain;
+                        }
+                        if let Some(i) = node_index(topology, input, control_negative) {
+                            system.matrix[branch][i] += gain;
+                        }
+                    }
+                    _ => unreachable!(),
+                }
             }
             Element::Diode {
                 anode,
@@ -382,7 +419,19 @@ fn topology(input: &CircuitInput) -> Topology {
             }
             Element::VoltageSource {
                 positive, negative, ..
+            }
+            | Element::Vcvs {
+                positive, negative, ..
             } => {
+                if let Element::Vcvs {
+                    control_positive,
+                    control_negative,
+                    ..
+                } = element
+                {
+                    insert_node(&mut nodes, &input.ground, control_positive);
+                    insert_node(&mut nodes, &input.ground, control_negative);
+                }
                 insert_node(&mut nodes, &input.ground, positive);
                 insert_node(&mut nodes, &input.ground, negative);
                 voltage_sources.push(index);
@@ -480,7 +529,7 @@ fn current_map(
                         .unwrap_or(0.0)
                 }
             }
-            Element::VoltageSource { .. } => {
+            Element::VoltageSource { .. } | Element::Vcvs { .. } => {
                 let index = topology.nodes.len() + source_offset;
                 source_offset += 1;
                 solution[index]
@@ -526,6 +575,9 @@ fn validate(input: &CircuitInput) -> Result<(), SolverError> {
                 id, capacitance, ..
             } if !capacitance.is_finite() || *capacitance <= 0.0 => {
                 return Err(SolverError::InvalidValue(format!("capacitance for {id}")));
+            }
+            Element::Vcvs { id, gain, .. } if !gain.is_finite() => {
+                return Err(SolverError::InvalidValue(format!("gain for {id}")));
             }
             Element::VoltageSource { id, voltage, .. } if !voltage.is_finite() => {
                 return Err(SolverError::InvalidValue(format!("voltage for {id}")));

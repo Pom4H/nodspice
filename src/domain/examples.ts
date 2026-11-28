@@ -1,3 +1,4 @@
+import { draftDrive } from './draftDrive';
 import type { CircuitDocument, Wire } from './types';
 
 const wire = (
@@ -130,6 +131,7 @@ const hardwareWalletPower: CircuitDocument = {
 };
 
 export const EXAMPLES = [
+  { id: 'draftdrive', title: 'DraftDrive', description: 'Three-band active audio crossover.', document: draftDrive },
   { id: 'rc-divider', title: 'RC divider', description: 'Transient Backward-Euler charge into a loaded divider.', document: rcDivider },
   { id: 'diode-clamp', title: 'Diode clamp', description: 'Nonlinear Newton iteration around a silicon diode.', document: diodeClamp },
   { id: 'reserve-power', title: 'Reserve power', description: 'A compact power path with a storage capacitor and load.', document: reservePower },
@@ -144,6 +146,6 @@ export const EXAMPLES = [
 export type ExampleId = (typeof EXAMPLES)[number]['id'];
 
 export function cloneExample(id: ExampleId = 'rc-divider'): CircuitDocument {
-  const example = EXAMPLES.find((candidate) => candidate.id === id) ?? EXAMPLES[0];
+  const example = EXAMPLES.find((candidate) => candidate.id === id) ?? EXAMPLES.find(e=>e.id==='rc-divider')!;
   return structuredClone(example.document);
 }

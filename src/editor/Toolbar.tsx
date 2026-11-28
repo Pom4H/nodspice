@@ -9,6 +9,7 @@ const ADDABLE: ComponentKind[] = [
   'voltageSource',
   'currentSource',
   'diode',
+  'opamp',
   'switch',
   'ground',
 ];
