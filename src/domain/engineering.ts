@@ -63,6 +63,10 @@ export function formatTime(value: number): string {
 
 export function componentValue(component: CircuitComponent): string {
   switch (component.kind) {
+    case 'potentiometer':
+      return component.properties.bypassed ? 'Bypassed' : component.properties.tempo === undefined ? 'Passive' : component.properties.tempo + ' BPM';
+    case 'opamp':
+      return formatEngineering(component.properties.gain, 'V/V');
     case 'resistor':
       return formatEngineering(component.properties.resistance, 'Ω');
     case 'capacitor':

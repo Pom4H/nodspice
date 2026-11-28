@@ -115,6 +115,58 @@ The present solver is intentionally small and auditable. It is suitable for inte
 
 The UI/graph boundary is designed so a future ngspice-compatible engine can implement the same solver adapter.
 
+
+## Audio bench
+
+New sessions open directly on the DraftDrive pedal. Select the guitar loop and
+press **Играть** to listen. For an instrument, choose **Микрофон / аудиоинтерфейс**
+and **Слушать вход**. **Стоп** releases the input. To play a local recording,
+select the audio file source. Audio stays local.
+
+**Схема** opens the editor while monitoring continues. **К звуку** returns to the
+pedal. Expand **Инструменты звука** on the same page for the live scope, monitor
+bus, recording, clip timeline and WAV export. Clip rendering runs on demand.
+
+The live signal passes directly from the source through a Rust/WASM
+AudioWorklet into the monitor gain and speakers. Each render quantum is processed
+in place in the audio graph with reusable input/output buffers. The scope reads
+a snapshot 12 times per second. Browser and audio-interface buffering still
+contribute to the physical input-to-headphone latency.
+
+Select a monitor bus during playback to compare the same passage. DraftDrive
+exposes the low, mid and high outputs of its four-op-amp network. **Routing** selects a voltage source and a probe in a custom schematic. Existing
+DC sources keep their bias. Playback and WAV export use the AC voltage relative
+to each output's operating point. The volume slider only affects monitoring.
+WAV export is mono 16-bit PCM and clips values outside ±1 V.
+
+The clip preview uses a separate worker to render files ahead of playback. Linear circuits
+reuse a discrete state transition assembled from the MNA stamps. Diodes use
+the nonlinear solve for each sample. Op-amps are ground-referenced linear VCVSs
+with editable open-loop gain. Supply rails, slew rate and bandwidth are unmodelled.
+
+While monitoring, choose **Схема**. The monitor bar stays above the
+editor. Select a filtered output, click a component and confirm its new value
+with Enter or by leaving the field. Electrical edits crossfade to the new
+circuit over 8 ms while the same microphone or looping clip keeps running.
+Moving a component or changing its label does not rebuild the audio model.
+If a replacement model cannot be solved, the monitor reports the error and
+continues playing the last valid circuit until the circuit is repaired.
+
+DraftDrive includes a **Tone Tremolo** pedal wired into the schematic. **Tone**
+blends the U3 low-pass return with the dry input (dark to bright). **Tempo**
+sets one smooth tremolo cycle per beat, between 40 and 240 BPM. Click **Настучать темп**
+twice or more in time to set it by ear. The amplitude envelope moves from 30%
+to 100%. **Обход** sends input A directly to the output and keeps both settings.
+The schematic face, inspector and live monitor share the same controls.
+Choose **Играть** to audition the pedal, or export **Pedal out** as WAV.
+
+Add a **Tremolo pedal** from the toolbar to wire another instance.
+A takes the dry signal, B takes the filter return, and the wiper is the
+buffered effect output. Drag its label or casing to move it.
+
+The built-in Stratocaster DI loop is an excerpt of take 026 from
+[Julian-br/GuitarJam](https://huggingface.co/datasets/Julian-br/GuitarJam), CC0.
+
 ## License
 
 MIT.

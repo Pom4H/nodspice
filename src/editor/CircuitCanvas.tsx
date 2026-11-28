@@ -23,6 +23,7 @@ import type {
   SimulationSnapshot,
   TerminalRef,
 } from '../domain/types';
+import { PedalControl } from './PedalControl';
 import { ComponentSymbol } from './ComponentSymbol';
 import { pathMidpoint, pointsToPath, routeOrthogonal } from './router';
 import { type ViewBoxRect, ViewportStore } from './viewport';
@@ -43,6 +44,7 @@ type CircuitCanvasProps = {
   pendingPort: TerminalRef | null;
   fitRevision: number;
   onSelect: (item: SelectedItem) => void;
+  onUpdateComponent: (component: CircuitComponent) => void;
   onMoveComponent: (componentId: string, x: number, y: number) => void;
   onPortClick: (port: TerminalRef) => void;
 };
@@ -130,6 +132,7 @@ export function CircuitCanvas({
   fitRevision,
   onSelect,
   onMoveComponent,
+  onUpdateComponent,
   onPortClick,
 }: CircuitCanvasProps) {
   const svgRef = useRef<SVGSVGElement>(null);
@@ -288,7 +291,7 @@ export function CircuitCanvas({
         ref={svgRef}
         className="circuit-canvas"
         viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
-        role="img"
+        role="group"
         aria-label="Interactive electrical schematic"
         onPointerDown={beginPan}
         onPointerMove={handlePointerMove}
@@ -443,6 +446,16 @@ export function CircuitCanvas({
                     component={component}
                     current={selectedComponent ? current : undefined}
                   />
+                  {component.kind === 'potentiometer' && (
+                    <foreignObject x={18} y={8} width={156} height={122}
+                      onPointerDown={event => event.stopPropagation()}
+                      onPointerMove={event => event.stopPropagation()}
+                      onKeyDown={event => event.stopPropagation()}>
+                      <section className="schematic-pedal" aria-label={component.label + ' controls'}>
+                        <PedalControl pedal={component} onUpdate={onUpdateComponent} />
+                      </section>
+                    </foreignObject>
+                  )}
                 </g>
               );
             })}

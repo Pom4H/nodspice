@@ -52,6 +52,16 @@ pub enum Element {
         negative: String,
         voltage: f64,
     },
+    Vcvs {
+        id: String,
+        positive: String,
+        negative: String,
+        control_positive: String,
+        control_negative: String,
+        gain: f64,
+        #[serde(default)]
+        tempo_bpm: Option<f64>,
+    },
     CurrentSource {
         id: String,
         from: String,
@@ -73,6 +83,7 @@ impl Element {
             Self::Resistor { id, .. }
             | Self::Capacitor { id, .. }
             | Self::VoltageSource { id, .. }
+            | Self::Vcvs { id, .. }
             | Self::CurrentSource { id, .. }
             | Self::Diode { id, .. } => id,
         }

@@ -1,0 +1,30 @@
+.pedal-controls {
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px 16px;
+  padding: 12px; border: 1px solid #5b7267; border-radius: 10px;
+  background: #223932; color: #f3f4e5; font: 14px/1.25 system-ui,sans-serif;
+}
+.pedal-controls .pedal-param { display: grid; gap: 2px; color: inherit; min-width: 0; }
+.pedal-param > span,.pedal-param small { display: flex; justify-content: space-between; align-items: baseline; gap: 3px; }
+.pedal-param strong { font-size: 14px; color: #f3f4e5; }
+.pedal-param b { color: #e3efb2; font: 600 12px ui-monospace,monospace; white-space: nowrap; }
+.pedal-param small { font-size: 11px; color: #c6d5c9; }
+.pedal-controls input[type=range] {
+  margin: 0; width: 100%; height: 22px; min-width: 0; padding: 0; cursor: ew-resize; accent-color: #d7e99f;
+}
+.pedal-actions { grid-column: 1/-1; display: flex; gap: 6px; }
+.pedal-actions button {
+  flex: 1; min-height: 30px; padding: 4px 6px; border: 1px solid #7c9185; border-radius: 5px;
+  background: #24332a; color: #eef3e4; font: 600 12px system-ui,sans-serif; cursor: pointer; white-space: nowrap;
+}
+.pedal-switch i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; background: #848e85; }
+.pedal-switch[aria-pressed=true] i { background: #d4f19b; }
+.pedal-controls :focus-visible { outline: 2px solid #def49a; outline-offset: 2px; }
+.pedal-enclosure { fill: #223932; stroke: #729380; }
+.schematic-pedal .pedal-controls { padding: 0 3px; border: 0; grid-template-columns: minmax(0,1fr); gap: 3px; }
+.schematic-pedal .pedal-param { gap: 0; }
+.schematic-pedal input[type=range] { height: 20px; }
+.schematic-pedal .pedal-param small { display: none; }
+.schematic-pedal .pedal-actions button { min-height: 29px; font-size: 11px; }
+
+.schematic-pedal .pedal-actions { gap: 3px; }
+.schematic-pedal .pedal-actions button { white-space: normal; padding: 2px 3px; line-height: 1.1; }

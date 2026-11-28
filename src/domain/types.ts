@@ -2,6 +2,8 @@ export type Point = { x: number; y: number };
 export type PortDirection = 'left' | 'right' | 'top' | 'bottom';
 
 export type ComponentKind =
+  | 'potentiometer'
+  | 'opamp'
   | 'resistor'
   | 'capacitor'
   | 'voltageSource'
@@ -19,6 +21,7 @@ type ComponentBase<K extends ComponentKind, P> = {
   properties: P;
 };
 
+export type PedalPot = ComponentBase<'potentiometer', { resistance: number; position: number; tempo?: number; bypassed?: boolean }>;
 export type ResistorComponent = ComponentBase<'resistor', { resistance: number }>;
 export type CapacitorComponent = ComponentBase<'capacitor', { capacitance: number }>;
 export type VoltageSourceComponent = ComponentBase<'voltageSource', { voltage: number }>;
@@ -34,6 +37,8 @@ export type SwitchComponent = ComponentBase<
 export type GroundComponent = ComponentBase<'ground', Record<string, never>>;
 
 export type CircuitComponent =
+  | ComponentBase<'opamp', { gain: number }>
+  | PedalPot
   | ResistorComponent
   | CapacitorComponent
   | VoltageSourceComponent
@@ -66,6 +71,7 @@ export type AnalysisSettings =
   | { mode: 'transient'; duration: number; timestep: number };
 
 export type CircuitDocument = {
+  audioProbes?: (TerminalRef & {label: string})[];
   version: 1;
   name: string;
   components: CircuitComponent[];
@@ -79,6 +85,7 @@ export type SelectedItem =
   | null;
 
 export type SolverElement =
+  | { type: 'vcvs'; id: string; positive: string; negative: string; controlPositive: string; controlNegative: string; gain: number; tempoBpm?: number }
   | { type: 'resistor'; id: string; a: string; b: string; resistance: number }
   | { type: 'capacitor'; id: string; a: string; b: string; capacitance: number }
   | {

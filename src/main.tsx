@@ -52,7 +52,7 @@ function applyWalletLoads(document: CircuitDocument): CircuitDocument {
 
 if (requestedExample && EXAMPLES.some((example) => example.id === requestedExample)) {
   const circuit = applyWalletLoads(cloneExample(requestedExample as ExampleId));
-  localStorage.setItem('nodspice.document.v1', JSON.stringify(autoLayoutCircuit(circuit)));
+  localStorage.setItem('nodspice.document.v1', JSON.stringify(requestedExample==='draftdrive'?circuit:autoLayoutCircuit(circuit)));
 }
 
 applyTheme(embedded ? 'light' : loadTheme());

@@ -1,3 +1,4 @@
+import { PedalControl } from './PedalControl';
 import { useEffect, useState } from 'react';
 import { definitionOf, terminalKey } from '../domain/components';
 import {
@@ -96,6 +97,16 @@ function ComponentFields({
   onUpdate: (component: CircuitComponent) => void;
 }) {
   switch (component.kind) {
+    case 'potentiometer':
+      return <>
+        <PedalControl pedal={component} onUpdate={onUpdate} />
+        <EngineeringField label="Track resistance" value={component.properties.resistance}
+          unit="Ω" min={1} onValue={(resistance) =>
+            onUpdate({ ...component, properties: { ...component.properties, resistance } })} />
+      </>;
+    case 'opamp':
+      return <EngineeringField label="Open-loop gain" value={component.properties.gain} unit="V/V" min={1}
+        onValue={(gain) => onUpdate({ ...component, properties: { gain } })} />;
     case 'resistor':
       return (
         <EngineeringField
@@ -268,8 +279,8 @@ export function Inspector({
           <ComponentFields component={component} onUpdate={onUpdateComponent} />
           <div className="metric-grid">
             <div>
-              <span>Current</span>
-              <strong>{formatCurrent(snapshot.elementCurrents[component.id] ?? 0)}</strong>
+              <span>{component.kind === 'potentiometer' ? 'Current at A' : 'Current'}</span>
+              <strong>{formatCurrent(snapshot.elementCurrents[component.kind === 'potentiometer' ? component.id + ':a' : component.id] ?? 0)}</strong>
             </div>
             <div>
               <span>Position</span>

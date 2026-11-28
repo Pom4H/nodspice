@@ -21,6 +21,9 @@ import { usePlayback } from './hooks/usePlayback';
 import { snapshotAt, useSimulation } from './hooks/useSimulation';
 import { applyTheme, loadTheme, toggleTheme, type ThemeMode } from './theme';
 
+import { AudioBench } from './audio/AudioBench';
+import { demoClip, type Clip } from './audio/source';
+
 const STORAGE_KEY = 'nodspice.document.v1';
 type InitialState = {
   document: CircuitDocument;
@@ -42,20 +45,21 @@ function isCircuitDocument(value: unknown): value is CircuitDocument {
 function loadInitialState(): InitialState {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
-    if (!stored) {
-      return {
-        document: autoLayoutCircuit(cloneExample('rc-divider')),
-        exampleId: 'rc-divider',
-      };
+    const parsed: unknown = stored ? JSON.parse(stored) : null;
+    if (isCircuitDocument(parsed)) {
+      const requested = new URLSearchParams(location.search).get('example');
+      const id = EXAMPLES.find(e=>e.id===requested && e.document.name===parsed.name)?.id ?? null;
+      return {document:parsed, exampleId:id};
     }
-    const parsed: unknown = JSON.parse(stored);
-    if (isCircuitDocument(parsed)) return { document: parsed, exampleId: null };
   } catch {
     // Fall through to the bundled starter circuit.
   }
+  if (new URLSearchParams(location.search).get('embed') === '1') {
+    return { document: autoLayoutCircuit(cloneExample('rc-divider')), exampleId: 'rc-divider' };
+  }
   return {
-    document: autoLayoutCircuit(cloneExample('rc-divider')),
-    exampleId: 'rc-divider',
+    document: cloneExample('draftdrive'),
+    exampleId: 'draftdrive',
   };
 }
 
@@ -73,6 +77,24 @@ function wireExists(wires: Wire[], first: TerminalRef, second: TerminalRef): boo
 
 export default function App() {
   const [initial] = useState(loadInitialState);
+  const audioLocation = () => {
+    const params = new URLSearchParams(location.search);
+    if (location.hash) return location.hash === '#audio';
+    if (params.has('view')) return params.get('view') === 'audio';
+    return params.get('embed') !== '1' && initial.document.components.some(part => part.kind === 'potentiometer');
+  };
+  const [audioView, setAudioView] = useState(audioLocation);
+  const [audioClip, setAudioClip] = useState<Clip | null>(() =>
+    audioView || new URLSearchParams(location.search).get('live') === '1' ? demoClip() : null);
+  const [importError, setImportError] = useState('');
+  useEffect(() => {
+    const sync = () => setAudioView(audioLocation());
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, [initial]);
+  useEffect(() => {
+    if (audioView && !audioClip) setAudioClip(demoClip());
+  }, [audioView, audioClip]);
   const [document, setDocument] = useState<CircuitDocument>(initial.document);
   const [exampleId, setExampleId] = useState<ExampleId | null>(initial.exampleId);
   const [selected, setSelected] = useState<SelectedItem>(null);
@@ -92,7 +114,7 @@ export default function App() {
   const playback = usePlayback(
     frameCount,
     playbackDuration,
-    playing && Boolean(transient),
+    playing && !audioView && Boolean(transient),
     playbackSpeed,
   );
   const snapshot = useMemo(
@@ -218,6 +240,11 @@ export default function App() {
     setDocument((current) => ({
       ...current,
       components: [...current.components, component],
+      ...(component.kind === 'potentiometer' && {
+        audioProbes: [...(current.audioProbes ?? []), {
+          componentId: component.id, portId: 'wiper', label: component.label + ' out',
+        }],
+      }),
     }));
     setSelected({ type: 'component', id: component.id });
     setPendingPort(null);
@@ -235,6 +262,7 @@ export default function App() {
       setDocument((current) => ({
         ...current,
         components: current.components.filter((component) => component.id !== selected.id),
+        audioProbes: current.audioProbes?.filter(probe => probe.componentId !== selected.id),
         wires: current.wires.filter(
           (wire) =>
             wire.from.componentId !== selected.id && wire.to.componentId !== selected.id,
@@ -272,7 +300,7 @@ export default function App() {
 
   const chooseExample = (id: ExampleId) => {
     setExampleId(id);
-    setDocument(autoLayoutCircuit(cloneExample(id)));
+    setDocument(id==='draftdrive'?cloneExample(id):autoLayoutCircuit(cloneExample(id)));
     setSelected(null);
     setPendingPort(null);
     setPlaying(true);
@@ -294,6 +322,7 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if(audioView) return;
       const target = event.target as HTMLElement | null;
       if (target?.matches('input, textarea, select, [contenteditable="true"]')) return;
       if (event.key === 'Escape') {
@@ -311,7 +340,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [deleteSelection, transient]);
+  }, [deleteSelection, transient, audioView]);
 
   const exportDocument = () => {
     const blob = new Blob([JSON.stringify(document, null, 2)], {
@@ -329,6 +358,7 @@ export default function App() {
 
   const importDocument = async (file: File | undefined) => {
     if (!file) return;
+    setImportError('');
     try {
       const parsed: unknown = JSON.parse(await file.text());
       if (!isCircuitDocument(parsed)) throw new Error('Unsupported document structure');
@@ -340,7 +370,7 @@ export default function App() {
       playback.setFrame(0);
       setPlaying(parsed.analysis.mode === 'transient');
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : 'Cannot import circuit');
+      setImportError(error instanceof Error ? error.message : 'Cannot import circuit');
     } finally {
       if (fileInput.current) fileInput.current.value = '';
     }
@@ -363,7 +393,14 @@ export default function App() {
     ? `${formatCurrent(runPeak.magnitude)} · ${formatTime(runPeak.time)}`
     : 'No transient peak';
 
+  function showAudio() { location.hash='audio'; setAudioView(true); }
+  function showEditor() { location.hash='editor'; setAudioView(false); }
   return (
+    <div className={!audioView && audioClip ? 'editing-with-monitor' : undefined}>
+      {audioClip && <AudioBench circuit={document} example={exampleId}
+        onExample={chooseExample} onUpdateComponent={updateComponent} clip={audioClip} onClip={setAudioClip} onEditor={showEditor}
+        editing={!audioView}/>}
+      {(!audioView || !audioClip) &&
     <div className="app-shell">
       <header className="topbar">
         <div className="brand-lockup">
@@ -399,7 +436,7 @@ export default function App() {
           </span>
         </div>
 
-        <div className="topbar-actions">
+        <div className="topbar-actions"><button type="button" className="audio-entry" onClick={showAudio}>К звуку</button>
           <button
             type="button"
             className="theme-toggle"
@@ -434,6 +471,7 @@ export default function App() {
         </div>
       </header>
 
+      {importError && <p role="alert">Import failed: {importError}</p>}
       <Toolbar
         exampleId={exampleId}
         playing={playing}
@@ -497,6 +535,7 @@ export default function App() {
             pendingPort={pendingPort}
             fitRevision={layoutRevision}
             onSelect={setSelected}
+            onUpdateComponent={updateComponent}
             onMoveComponent={moveComponent}
             onPortClick={choosePort}
           />
@@ -538,6 +577,7 @@ export default function App() {
             : 'Custom circuit · changes saved locally'}
         </span>
       </footer>
+    </div>}
     </div>
   );
 }
