@@ -40,7 +40,11 @@ pub fn simulate_transient(input: JsValue, timestep: f64, steps: usize) -> Result
 pub use solver::audio::AudioRender;
 
 #[wasm_bindgen]
-pub struct AudioProcessor(AudioRender);
+pub struct AudioProcessor {
+    render: AudioRender,
+    input: Vec<f32>,
+    output: Vec<f32>,
+}
 
 #[wasm_bindgen]
 impl AudioProcessor {
@@ -54,11 +58,32 @@ impl AudioProcessor {
         let circuit =
             serde_wasm_bindgen::from_value(input).map_err(|e| JsValue::from_str(&e.to_string()))?;
         AudioRender::new(circuit, source, probes, rate)
-            .map(Self)
+            .map(|render| Self {
+                render,
+                input: Vec::new(),
+                output: Vec::new(),
+            })
+            .map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+    // The live worklet writes into reusable buffers in WASM memory. The clip
+    // worker keeps the allocating process() API for transferable results.
+    pub fn prepare_quantum(&mut self, frames: usize) {
+        self.input.resize(frames, 0.0);
+        self.output.resize(frames * self.render.channels(), 0.0);
+    }
+    pub fn input_ptr(&self) -> *const f32 {
+        self.input.as_ptr()
+    }
+    pub fn output_ptr(&self) -> *const f32 {
+        self.output.as_ptr()
+    }
+    pub fn process_quantum(&mut self) -> Result<(), JsValue> {
+        self.render
+            .process_into(&self.input, &mut self.output)
             .map_err(|e| JsValue::from_str(&e.to_string()))
     }
     pub fn process(&mut self, samples: &[f32]) -> Result<Vec<f32>, JsValue> {
-        self.0
+        self.render
             .process(samples)
             .map_err(|e| JsValue::from_str(&e.to_string()))
     }

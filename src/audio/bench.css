@@ -628,3 +628,5 @@
 .ab-source-actions {
   flex-wrap: wrap;
 }
+.ab-live .ab-live-volume { margin-left:auto; display:flex; align-items:center; gap:8px }
+.ab-live-volume input { width:85px; accent-color:var(--ab-accent) }

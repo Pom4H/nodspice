@@ -6,28 +6,12 @@ export type AudioJob = {
   source: string;
   probes: string[];
   rate: number;
-  samples?: Float32Array;
-  live?: boolean;
+  samples: Float32Array;
 };
 self.onmessage = async ({ data }: { data: AudioJob }) => {
   let processor;
   try {
     processor = await audioProcessor(data.input, data.source, data.probes, data.rate);
-    if (data.live) {
-      const live = processor;
-      processor = undefined;
-      self.onmessage = ({ data: block }: { data: Float32Array }) => {
-        try {
-          const output = live.process(block);
-          self.postMessage({ block, output }, { transfer: [block.buffer, output.buffer] });
-        } catch (error) {
-          self.postMessage({ error: String(error) });
-        }
-      };
-      self.postMessage({ ready: true });
-      return;
-    }
-    if (!data.samples) throw new Error('Missing audio clip');
     const samples = data.samples;
     const result = data.probes.map(() => new Float32Array(samples.length));
     let last = 0;

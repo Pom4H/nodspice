@@ -120,8 +120,22 @@ impl AudioRender {
 
     /// Planar output, in volts relative to the quiescent operating point.
     pub fn process(&mut self, samples: &[f32]) -> Result<Vec<f32>, SolverError> {
+        let mut output = vec![0.0; samples.len() * self.probes.len()];
+        self.process_into(samples, &mut output)?;
+        Ok(output)
+    }
+
+    pub fn channels(&self) -> usize {
+        self.probes.len()
+    }
+
+    pub fn process_into(&mut self, samples: &[f32], output: &mut [f32]) -> Result<(), SolverError> {
         let frames = samples.len();
-        let mut output = vec![0.0; frames * self.probes.len()];
+        if frames.checked_mul(self.channels()) != Some(output.len()) {
+            return Err(SolverError::InvalidValue(
+                "audio output buffer length".into(),
+            ));
+        }
         for (frame, &sample) in samples.iter().enumerate() {
             if !sample.is_finite() {
                 return Err(SolverError::InvalidValue("audio sample".into()));
@@ -164,6 +178,6 @@ impl AudioRender {
         if output.iter().any(|x| !x.is_finite()) {
             return Err(SolverError::AudioConvergence);
         }
-        Ok(output)
+        Ok(())
     }
 }

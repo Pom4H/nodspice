@@ -121,10 +121,17 @@ The UI/graph boundary is designed so a future ngspice-compatible engine can impl
 Open **Audio bench** in the editor, or launch the DraftDrive example with
 `?example=draftdrive&view=audio`. Play the built-in groove, drop an audio
 file, or record a microphone take. Microphone access requires HTTPS or localhost.
-**Live input** opens a device selector for microphones or line inputs. Its scope
-and monitor bus run as blocks arrive. Choose **Listen live** to enable headphone
-monitoring. Closing the panel releases the device. Recordings and decoded files stay in the browser. The bench previews the first
-30 seconds as 48 kHz mono, with 1 V of input drive at full scale.
+Open **Live input** (or visit `?example=draftdrive&view=audio&live=1`), pick a
+microphone or audio interface, choose a bus, then press **Listen live**. To try
+it with a file, select **Loaded clip** and use **Open audio file**. Its first
+30 seconds loop through the same live circuit. The device input runs continuously
+until stopped. Stop or close the panel to release the input. Audio stays local.
+
+The live signal passes directly from the source through a Rust/WASM
+AudioWorklet into the monitor gain and speakers. Each render quantum is processed
+in place in the audio graph with reusable input/output buffers. The scope reads
+a snapshot 12 times per second. Browser and audio-interface buffering still
+contribute to the physical input-to-headphone latency.
 
 Select a monitor bus during playback to compare the same passage. DraftDrive
 exposes the low, mid and high outputs of its four-op-amp network. **Routing** selects a voltage source and a probe in a custom schematic. Existing
@@ -132,7 +139,7 @@ DC sources keep their bias. Playback and WAV export use the AC voltage relative
 to each output's operating point. The volume slider only affects monitoring.
 WAV export is mono 16-bit PCM and clips values outside ±1 V.
 
-A worker runs the Rust/WASM transient model off the UI thread. Linear circuits
+The clip preview uses a separate worker to render files ahead of playback. Linear circuits
 reuse a discrete state transition assembled from the MNA stamps. Diodes use
 the nonlinear solve for each sample. Op-amps are ground-referenced linear VCVSs
 with editable open-loop gain. Supply rails, slew rate and bandwidth are unmodelled.

@@ -277,7 +277,7 @@ export function AudioBench({ circuit, example, onExample, onEditor, clip, onClip
       }
     }
   }
-  const [live, setLive] = useState(false);
+  const [live, setLive] = useState(() => new URLSearchParams(location.search).get('live') === '1');
   const ready = !!data && !loading && !recording;
   const duration = clip.samples.length / RATE;
   const peak = useMemo(() => {
@@ -295,6 +295,11 @@ export function AudioBench({ circuit, example, onExample, onEditor, clip, onClip
     <div className="ab">
       {live && (
         <LiveInput
+          clip={clip}
+          onFile={openFile}
+          fileStatus={message}
+          decoding={loading}
+          initialBus={selected}
           input={compiled.input}
           source={source}
           sourceLabel={sources.find((s) => s.id === source)?.label ?? source}

@@ -1,178 +1,251 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SolverCircuitInput } from '../domain/types';
+import { RATE, type Clip } from './source';
 
 type Props = {
   input: SolverCircuitInput;
   source: string;
   sourceLabel: string;
   outputs: { node: string; name: string }[];
+  clip: Clip;
+  onFile: (file: File) => Promise<void>;
+  decoding: boolean;
+  fileStatus: string;
+  initialBus: number;
   onClose: () => void;
 };
-type Scope = { wave: string; peak: number };
-export function LiveInput({ input, source, sourceLabel, outputs, onClose }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [device, setDevice] = useState(''),
-    [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
-  const [status, setStatus] = useState('Opening audio input…'),
-    [ready, setReady] = useState(false);
-  const [bus, setBus] = useState(0),
-    [audible, setAudible] = useState(false);
-  const [scope, setScope] = useState<Scope>({ wave: '', peak: 0 });
-  const monitor = useRef({ bus, audible });
-  monitor.current = { bus, audible };
-  const volume = useRef<GainNode | null>(null);
+type Mode = 'device' | 'clip';
+type Session = {
+  context: AudioContext;
+  cancel: AbortController;
+  stream?: MediaStream;
+  drive?: AudioNode;
+  player?: AudioBufferSourceNode;
+  node?: AudioWorkletNode;
+  gain?: GainNode;
+};
+type Reading = { scope: Float32Array; cursor: number; peak: number; frames: number };
+
+function scopePath(samples: Float32Array, cursor: number) {
+  let wave = '';
+  for (let x = 0; x < samples.length; x += 3) {
+    const value = samples[(cursor + x) % samples.length];
+    wave += (x ? 'L' : 'M') + x + ' ' + (70 - 65 * Math.max(-1, Math.min(1, value))).toFixed(2);
+  }
+  return wave;
+}
+
+function release(run: Session | null) {
+  if (!run || run.cancel.signal.aborted) return;
+  run.cancel.abort();
+  run.stream?.getTracks().forEach((t) => t.stop());
+  run.player?.stop();
+  run.drive?.disconnect();
+  if (run.node) {
+    run.node.port.postMessage({ close: true });
+    run.node.port.close();
+    run.node.disconnect();
+  }
+  run.gain?.disconnect();
+  if (run.context.state !== 'closed') void run.context.close();
+}
+
+export function LiveInput({
+  input,
+  source,
+  sourceLabel,
+  outputs,
+  clip,
+  initialBus,
+  onFile,
+  decoding,
+  fileStatus,
+  onClose,
+}: Props) {
+  const dialog = useRef<HTMLDialogElement>(null),
+    active = useRef<Session | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [mode, setMode] = useState<Mode>('device'),
+    [device, setDevice] = useState('');
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]),
+    [bus, setBus] = useState(initialBus);
+  const [phase, setPhase] = useState<'idle' | 'starting' | 'live'>('idle'),
+    [status, setStatus] = useState('');
+  const [volume, setVolume] = useState(0.6),
+    [reading, setReading] = useState({ wave: '', peak: 0, frames: 0, rate: 0 });
+  const busRef = useRef(bus),
+    levelRef = useRef(volume);
   useEffect(() => {
     const el = dialog.current!;
     el.showModal();
-    return () => el.close();
+    return () => {
+      el.close();
+      release(active.current);
+      active.current = null;
+    };
   }, []);
   useEffect(() => {
-    const gain = volume.current;
-    if (gain) gain.gain.setTargetAtTime(audible ? 0.6 : 0, gain.context.currentTime, 0.008);
-  }, [audible]);
+    busRef.current = bus;
+    active.current?.node?.port.postMessage({ bus });
+  }, [bus]);
   useEffect(() => {
-    let closed = false,
-      stream: MediaStream | undefined,
-      ctx: AudioContext | undefined,
-      worker: Worker | undefined;
-    let capture: AudioWorkletNode | undefined;
-    let previousBus = 0,
-      nextTime = 0,
-      lastScope = 0;
-    setReady(false);
-    setAudible(false);
-    setStatus('Opening audio input…');
-    setScope({ wave: '', peak: 0 });
-    const shutdown = () => {
-      closed = true;
-      stream?.getTracks().forEach((t) => t.stop());
-      worker?.terminate();
-      capture?.disconnect();
-      volume.current = null;
-      if (ctx && ctx.state !== 'closed') void ctx.close();
-    };
-    const fail = (reason: string) => {
-      if (closed) return;
-      shutdown();
-      setReady(false);
-      setAudible(false);
-      setStatus(reason);
-    };
-    async function open() {
-      if (!navigator.mediaDevices?.getUserMedia)
-        throw new Error('Live input needs HTTPS or localhost.');
-      ctx = new AudioContext({ latencyHint: 'interactive' });
-      await ctx.resume();
-      if (closed) return;
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          deviceId: device ? { exact: device } : undefined,
-          echoCancellation: false,
-          noiseSuppression: false,
-          autoGainControl: false,
-        },
-      });
-      if (closed) {
-        stream.getTracks().forEach((t) => t.stop());
-        return;
+    levelRef.current = volume;
+    const s = active.current;
+    if (s?.gain) s.gain.gain.setTargetAtTime(volume, s.context.currentTime, 0.008);
+  }, [volume]);
+  useEffect(() => {
+    const media = navigator.mediaDevices;
+    if (!media?.enumerateDevices) return;
+    let mounted = true;
+    const refresh = async () => {
+      try {
+        const list = await media.enumerateDevices();
+        if (mounted)
+          setDevices(
+            list.filter((d) => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default'),
+          );
+      } catch {
+        /* System default remains usable. */
       }
-      const track = stream.getAudioTracks()[0];
-      track.onended = () => fail('Input disconnected. Select another device.');
-      const found = await navigator.mediaDevices.enumerateDevices();
-      if (closed) return;
-      setDevices(found.filter((d) => d.kind === 'audioinput' && d.deviceId !== 'default'));
-      const ac = ctx;
-      await ac.audioWorklet.addModule(new URL('live-worklet.js', document.baseURI));
-      if (closed) return;
-      const gain = ac.createGain();
+    };
+    void refresh();
+    media.addEventListener('devicechange', refresh);
+    return () => {
+      mounted = false;
+      media.removeEventListener('devicechange', refresh);
+    };
+  }, []);
+  function stop(message = '') {
+    release(active.current);
+    active.current = null;
+    setPhase('idle');
+    setStatus(message);
+    setReading({ wave: '', peak: 0, frames: 0, rate: 0 });
+  }
+  async function start(selectedMode = mode, selectedDevice = device) {
+    stop();
+    let run: Session | null = null;
+    try {
+      if (selectedMode === 'device' && !navigator.mediaDevices?.getUserMedia)
+        throw new Error('Device input requires HTTPS or localhost.');
+      const context = new AudioContext({ latencyHint: 'interactive' });
+      run = { context, cancel: new AbortController() };
+      active.current = run;
+      const session = run,
+        signal = session.cancel.signal;
+      setPhase('starting');
+      setStatus(selectedMode === 'device' ? 'Connecting input device…' : 'Connecting clip…');
+      // Resume in the click handler, before awaiting permission or assets (mobile browsers).
+      const resumed = context.resume();
+      const prepareDrive = async () => {
+        if (selectedMode === 'clip') {
+          const buffer = context.createBuffer(1, clip.samples.length, RATE);
+          buffer.getChannelData(0).set(clip.samples);
+          const player = context.createBufferSource();
+          player.buffer = buffer;
+          player.loop = true;
+          session.drive = player;
+          return { label: clip.name, player };
+        }
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            deviceId: selectedDevice ? { exact: selectedDevice } : undefined,
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false,
+          },
+        });
+        if (signal.aborted) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        session.stream = stream;
+        const track = stream.getAudioTracks()[0];
+        track.onended = () => {
+          if (active.current === session) stop('Input disconnected. Choose another device.');
+        };
+        session.drive = context.createMediaStreamSource(stream);
+        const all = await navigator.mediaDevices.enumerateDevices();
+        if (!signal.aborted)
+          setDevices(
+            all.filter((d) => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default'),
+          );
+        return { label: track.label || 'System default', player: undefined };
+      };
+      const loadWasm = async () => {
+        const response = await fetch(new URL('nodspice_solver_bg.wasm', document.baseURI), {
+          signal,
+        });
+        if (!response.ok) throw new Error('Cannot load the circuit solver.');
+        return response.arrayBuffer();
+      };
+      const [drive, wasm] = await Promise.all([
+        prepareDrive(),
+        loadWasm(),
+        resumed,
+        context.audioWorklet.addModule(new URL('live-worklet.js', document.baseURI)),
+      ]);
+      if (signal.aborted || !drive) return;
+      const gain = context.createGain();
       gain.gain.value = 0;
-      gain.connect(ac.destination);
-      volume.current = gain;
-      capture = new AudioWorkletNode(ac, 'nodespice-audio-in', {
+      session.gain = gain;
+      const node = new AudioWorkletNode(context, 'nodespice-circuit-monitor', {
         numberOfInputs: 1,
         numberOfOutputs: 1,
         outputChannelCount: [1],
         channelCount: 1,
         channelCountMode: 'explicit',
+        processorOptions: {
+          wasm,
+          circuit: input,
+          source,
+          probes: outputs.map((o) => o.node),
+          bus: busRef.current,
+        },
       });
-      const tap = capture;
-      worker = new Worker(new URL('audio-worker.js', document.baseURI), { type: 'module' });
-      const job = worker;
-      job.onerror = (e) => fail(e.message || 'Audio worker failed.');
-      tap.onprocessorerror = () => fail('Audio capture stopped.');
-      tap.port.onmessage = ({ data }) => {
-        if (closed) return;
-        if (data.overrun) {
-          fail('This circuit takes longer than real time. Use Record mic to render a take.');
-          return;
-        }
-        job.postMessage(data, [data.buffer]);
+      session.node = node;
+      node.onprocessorerror = () => {
+        if (active.current === session)
+          stop('The live circuit processor stopped. Try reconnecting.');
       };
-      job.onmessage = ({ data }) => {
-        if (closed) return;
+      node.port.onmessage = ({ data }) => {
+        if (signal.aborted) return;
         if (data.error) {
-          fail(data.error);
+          stop(data.error);
           return;
         }
         if (data.ready) {
-          ac.createMediaStreamSource(stream!).connect(tap);
-          tap.connect(ac.destination);
-          setReady(true);
-          setStatus(track.label || 'System input');
+          session.drive!.connect(node).connect(gain).connect(context.destination);
+          if (drive.player) {
+            drive.player.start();
+            session.player = drive.player;
+          }
+          gain.gain.setTargetAtTime(levelRef.current, context.currentTime, 0.008);
+          setPhase('live');
+          setStatus(drive.label);
           return;
         }
-        tap.port.postMessage(1);
-        const dry: Float32Array = data.block,
-          wet: Float32Array = data.output,
-          n = dry.length;
-        const selected = monitor.current.bus;
-        const channel = (index: number) => (index ? wet.subarray((index - 1) * n, index * n) : dry);
-        const samples = channel(selected);
-        if (performance.now() - lastScope > 65) {
-          let wave = '',
-            peak = 0;
-          for (let i = 0; i < n; i++) {
-            peak = Math.max(peak, Math.abs(samples[i]));
-            if (i % 3 === 0)
-              wave +=
-                (i ? 'L' : 'M') +
-                i +
-                ' ' +
-                (70 - 65 * Math.max(-1, Math.min(1, samples[i]))).toFixed(2);
-          }
-          setScope({ wave, peak });
-          lastScope = performance.now();
+        if (data.scope) {
+          const r = data as Reading;
+          setReading({
+            wave: scopePath(r.scope, r.cursor),
+            peak: r.peak,
+            rate: context.sampleRate,
+            frames: r.frames,
+          });
         }
-        if (monitor.current.audible) {
-          const buffer = ac.createBuffer(1, n, ac.sampleRate),
-            dst = buffer.getChannelData(0);
-          dst.set(samples);
-          if (previousBus !== selected) {
-            const old = channel(previousBus);
-            for (let i = 0; i < Math.min(128, n); i++)
-              dst[i] = old[i] + ((samples[i] - old[i]) * i) / 128;
-          }
-          const node = ac.createBufferSource();
-          node.buffer = buffer;
-          node.connect(gain);
-          if (nextTime < ac.currentTime + 0.003) nextTime = ac.currentTime + 0.045;
-          node.start(nextTime);
-          nextTime += n / ac.sampleRate;
-          node.onended = () => node.disconnect();
-        } else nextTime = 0;
-        previousBus = selected;
       };
-      job.postMessage({
-        live: true,
-        input,
-        source,
-        probes: outputs.map((o) => o.node),
-        rate: ac.sampleRate,
-      });
+    } catch (e) {
+      if (active.current === run)
+        stop(
+          e instanceof DOMException && e.name === 'NotAllowedError' && selectedMode === 'device'
+            ? 'Allow microphone access in your browser, or select Loaded clip to listen to a file.'
+            : e instanceof Error
+              ? e.message
+              : String(e),
+        );
     }
-    void open().catch((e) => fail(e instanceof Error ? e.message : String(e)));
-    return shutdown;
-  }, [device, input, source, outputs]);
+  }
   return (
     <dialog ref={dialog} className="ab-live" onCancel={onClose} aria-labelledby="live-title">
       <div className="ab-panel-head">
@@ -183,21 +256,67 @@ export function LiveInput({ input, source, sourceLabel, outputs, onClose }: Prop
       </div>
       <div className="ab-live-body">
         <label>
-          Input device
-          <select value={device} onChange={(e) => setDevice(e.target.value)}>
-            <option value="">System default</option>
-            {devices.map((d, i) => (
-              <option key={d.deviceId} value={d.deviceId}>
-                {d.label || 'Audio input ' + (i + 1)}
-              </option>
-            ))}
+          Sound source
+          <select
+            value={mode}
+            onChange={(e) => {
+              const next = e.target.value as Mode;
+              setMode(next);
+              if (phase !== 'idle') void start(next, device);
+              else setStatus('');
+            }}
+          >
+            <option value="device">Microphone / audio interface</option>
+            <option value="clip">Loaded clip · {clip.name}</option>
           </select>
         </label>
+        {mode === 'clip' && (
+          <div>
+            <button disabled={decoding} onClick={() => fileInput.current?.click()}>
+              Open audio file
+            </button>
+            <input
+              ref={fileInput}
+              type="file"
+              hidden
+              aria-label="Live audio file"
+              accept="audio/*,.wav,.mp3,.m4a,.flac,.ogg,.webm"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                if (f) {
+                  stop();
+                  void onFile(f);
+                }
+              }}
+            />
+            {fileStatus && <p role="status">{fileStatus}</p>}
+          </div>
+        )}
+        {mode === 'device' && (
+          <label>
+            Input device
+            <select
+              value={device}
+              onChange={(e) => {
+                setDevice(e.target.value);
+                if (phase !== 'idle') void start(mode, e.target.value);
+              }}
+            >
+              <option value="">System default</option>
+              {devices.map((d, i) => (
+                <option key={d.deviceId} value={d.deviceId}>
+                  {d.label || 'Audio input ' + (i + 1)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <div className="ab-timebar">
           <span>
             {sourceLabel} → {bus ? outputs[bus - 1]?.name : 'Input'}
           </span>
-          <output>{scope.peak.toFixed(3)} V peak</output>
+          <output>{reading.peak.toFixed(3)} V peak</output>
         </div>
         <svg
           className="ab-live-wave"
@@ -207,7 +326,7 @@ export function LiveInput({ input, source, sourceLabel, outputs, onClose }: Prop
         >
           <path d="M0 70H1024" stroke="#425348" />
           <path
-            d={scope.wave}
+            d={reading.wave}
             stroke="#c3f16c"
             fill="none"
             strokeWidth="1.6"
@@ -221,17 +340,35 @@ export function LiveInput({ input, source, sourceLabel, outputs, onClose }: Prop
             </button>
           ))}
         </div>
-        <p role="status">{status}</p>
+        <p role="status">
+          {status ||
+            (mode === 'device'
+              ? 'Connect your instrument and listen on headphones.'
+              : 'The loaded clip loops through the live circuit.')}
+          {phase === 'live' && reading.frames > 0
+            ? ' · ' + reading.rate / 1000 + ' kHz · ' + reading.frames + ' frames'
+            : ''}
+        </p>
         <div className="ab-controls">
           <button
-            disabled={!ready}
-            aria-pressed={audible}
+            disabled={decoding && mode === 'clip'}
             className="ab-play"
-            onClick={() => setAudible((v) => !v)}
+            onClick={() => (phase === 'idle' ? void start() : stop())}
           >
-            {audible ? 'Mute monitor' : 'Listen live'}
+            {phase === 'live' ? 'Stop monitoring' : phase === 'starting' ? 'Cancel' : 'Listen live'}
           </button>
-          <span>Headphone monitoring</span>
+          <label className="ab-live-volume">
+            Volume{' '}
+            <input
+              type="range"
+              aria-label="Live monitor volume"
+              min="0"
+              max="1"
+              step=".01"
+              value={volume}
+              onChange={(e) => setVolume(+e.target.value)}
+            />
+          </label>
         </div>
       </div>
     </dialog>

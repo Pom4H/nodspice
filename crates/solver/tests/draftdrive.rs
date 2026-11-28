@@ -112,3 +112,54 @@ fn nonlinear_audio_uses_biased_diode_operating_point() {
         assert_abs_diff_eq!(sample as f64, expected, epsilon = 1e-6);
     }
 }
+
+#[test]
+fn realtime_quanta_match_a_continuous_rc_render() {
+    use nodspice_solver::AudioRender;
+    let circuit = CircuitInput {
+        ground: "0".into(),
+        options: SolveOptions::default(),
+        elements: vec![
+            Element::VoltageSource {
+                id: "v".into(),
+                positive: "in".into(),
+                negative: "0".into(),
+                voltage: 0.0,
+            },
+            Element::Resistor {
+                id: "r".into(),
+                a: "in".into(),
+                b: "out".into(),
+                resistance: 9100.0,
+            },
+            Element::Capacitor {
+                id: "c".into(),
+                a: "out".into(),
+                b: "0".into(),
+                capacitance: 47e-9,
+            },
+        ],
+    };
+    let make = || {
+        AudioRender::new(
+            circuit.clone(),
+            "v",
+            vec!["in".into(), "out".into()],
+            48000.,
+        )
+        .unwrap()
+    };
+    let samples: Vec<_> = (0..777).map(|i| (i as f32 * 0.23).sin()).collect();
+    let expected = make().process(&samples).unwrap();
+    let mut live = make();
+    let mut storage = [0f32; 256];
+    for (index, chunk) in samples.chunks(128).enumerate() {
+        let n = chunk.len();
+        live.process_into(chunk, &mut storage[..n * 2]).unwrap();
+        for bus in 0..2 {
+            let at = bus * samples.len() + index * 128;
+            assert_eq!(&storage[bus * n..(bus + 1) * n], &expected[at..at + n]);
+        }
+    }
+    assert!(live.process_into(&[0.0], &mut []).is_err());
+}
