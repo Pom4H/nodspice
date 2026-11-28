@@ -69,7 +69,25 @@ test('DraftDrive exposes three distinct, driven op-amp outputs', () => {
   expect(c.diagnostics).toEqual([]);
   const amps = c.input.elements.filter(e => e.type === 'vcvs');
   expect(amps).toHaveLength(4);
-  expect(new Set(doc.audioProbes?.map(p=>c.portToNode[p.componentId+':'+p.portId])).size).toBe(3);
+  expect(new Set(doc.audioProbes?.filter(p=>p.portId === 'out').map(p=>c.portToNode[p.componentId+':'+p.portId])).size).toBe(3);
   expect(amps.find(e=>e.id==='U3')?.controlNegative).toBe(c.portToNode['U3:out']);
   expect(amps.find(e=>e.id==='U4')?.controlNegative).toBe(c.portToNode['U4:out']);
+});
+
+test('DraftDrive pedal wiper sweeps between the input and low-pass output', () => {
+  const doc = cloneExample('draftdrive');
+  const pedal = doc.components.find(p => p.kind === 'potentiometer');
+  if (!pedal || pedal.kind !== 'potentiometer') throw new Error('Missing pedal');
+  for (const position of [0, 25, 50, 100]) {
+    pedal.properties.position = position;
+    const { input, portToNode } = compileCircuit(doc);
+    for (const [side, pin, fraction] of [
+      ['a', 'Vin:positive', position / 100], ['b', 'U3:out', 1 - position / 100],
+    ] as const) {
+      expect(input.elements.find(e => e.id === pedal.id + ':' + side)).toMatchObject({
+        type: 'resistor', a: portToNode[pin], b: portToNode[pedal.id + ':wiper'],
+        resistance: Math.max(0.001, fraction * pedal.properties.resistance),
+      });
+    }
+  }
 });

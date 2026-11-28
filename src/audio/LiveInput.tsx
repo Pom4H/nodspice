@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { SolverCircuitInput } from '../domain/types';
+import { PedalControl } from '../editor/PedalControl';
+import type { SolverCircuitInput, PedalPot } from '../domain/types';
 import { RATE, type Clip } from './source';
 
 type Props = {
+  initialMode: Mode;
+  pedal?: PedalPot;
+  onUpdatePedal: (part: PedalPot) => void;
   input: SolverCircuitInput;
   source: string;
   sourceLabel: string;
@@ -28,6 +32,7 @@ type Session = {
   gain?: GainNode;
   signature?: string;
   revision?: number;
+  patchTimer?: number;
 };
 type Reading = { scope: Float32Array; cursor: number; peak: number; frames: number };
 
@@ -43,6 +48,7 @@ function scopePath(samples: Float32Array, cursor: number) {
 function release(run: Session | null) {
   if (!run || run.cancel.signal.aborted) return;
   run.cancel.abort();
+  clearTimeout(run.patchTimer);
   run.stream?.getTracks().forEach((t) => t.stop());
   run.player?.stop();
   run.drive?.disconnect();
@@ -56,6 +62,9 @@ function release(run: Session | null) {
 }
 
 export function LiveInput({
+  pedal,
+  onUpdatePedal,
+  initialMode,
   input,
   source,
   sourceLabel,
@@ -73,7 +82,7 @@ export function LiveInput({
   const dialog = useRef<HTMLDialogElement>(null),
     active = useRef<Session | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const [mode, setMode] = useState<Mode>('device'),
+  const [mode, setMode] = useState<Mode>(initialMode),
     [device, setDevice] = useState('');
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]),
     [probeKey, setProbeKey] = useState(outputs[initialBus - 1]?.key ?? '');
@@ -108,17 +117,19 @@ export function LiveInput({
   useEffect(() => {
     const run = active.current;
     if (phase !== 'live' || !run?.node || run.signature === signature) return;
-    const timer = window.setTimeout(() => {
-      if (run !== active.current) return;
-      run.signature = signature;
+    // Throttle rather than debounce so the model follows a moving treadle.
+    if (run.patchTimer !== undefined) return;
+    run.patchTimer = window.setTimeout(() => {
+      run.patchTimer = undefined;
+      if (run !== active.current || run.signature === desired.current) return;
+      run.signature = desired.current;
       run.revision = (run.revision ?? 0) + 1;
       setEditNotice('Applying edit…');
       run.node!.port.postMessage({
-        patch: { ...JSON.parse(signature), bus: busRef.current },
+        patch: { ...JSON.parse(run.signature), bus: busRef.current },
         revision: run.revision,
       });
-    }, 24);
-    return () => clearTimeout(timer);
+    }, 32);
   }, [signature, phase]);
   useEffect(() => {
     busRef.current = bus;
@@ -290,10 +301,18 @@ export function LiveInput({
         );
     }
   }
+  const pedalControl = pedal && (
+    <PedalControl value={pedal.properties.position} tone={pedal.id === 'RV1' && !!outputs.find(o => o.key === 'U3:out')}
+      onChange={(position) => {
+        setProbeKey(pedal.id + ':wiper');
+        onUpdatePedal({ ...pedal, properties: { ...pedal.properties, position } });
+      }} />
+  );
   if (editing)
     return (
       <section className="live-edit-bar" aria-label="Live circuit monitor">
         <strong>Live monitor</strong>
+        {pedalControl}
         <label>
           Output{' '}
           <select
@@ -408,6 +427,7 @@ export function LiveInput({
             vectorEffect="non-scaling-stroke"
           />
         </svg>
+        {pedalControl}
         <div className="ab-live-buses">
           {['Input', ...outputs.map((o) => o.name)].map((name, i) => (
             <button key={i} aria-pressed={i === bus} onClick={() => setBus(i)}>

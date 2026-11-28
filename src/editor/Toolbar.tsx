@@ -5,6 +5,7 @@ import type { ComponentKind } from '../domain/types';
 
 const ADDABLE: ComponentKind[] = [
   'resistor',
+  'potentiometer',
   'capacitor',
   'voltageSource',
   'currentSource',

@@ -2,6 +2,7 @@ export type Point = { x: number; y: number };
 export type PortDirection = 'left' | 'right' | 'top' | 'bottom';
 
 export type ComponentKind =
+  | 'potentiometer'
   | 'opamp'
   | 'resistor'
   | 'capacitor'
@@ -20,6 +21,7 @@ type ComponentBase<K extends ComponentKind, P> = {
   properties: P;
 };
 
+export type PedalPot = ComponentBase<'potentiometer', { resistance: number; position: number }>;
 export type ResistorComponent = ComponentBase<'resistor', { resistance: number }>;
 export type CapacitorComponent = ComponentBase<'capacitor', { capacitance: number }>;
 export type VoltageSourceComponent = ComponentBase<'voltageSource', { voltage: number }>;
@@ -36,6 +38,7 @@ export type GroundComponent = ComponentBase<'ground', Record<string, never>>;
 
 export type CircuitComponent =
   | ComponentBase<'opamp', { gain: number }>
+  | PedalPot
   | ResistorComponent
   | CapacitorComponent
   | VoltageSourceComponent

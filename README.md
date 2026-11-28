@@ -152,6 +152,15 @@ Moving a component or changing its label does not rebuild the audio model.
 If a replacement model cannot be solved, the monitor reports the error and
 continues playing the last valid circuit until the circuit is repaired.
 
+DraftDrive includes a 100 kΩ expression pedal (RV1). Its ends connect to
+the buffered input and the U3 low-pass output. **Pedal out** monitors the
+wiper. Choose **Open pedal** and **Listen live** to try a looping clip, or
+select your audio interface under **Live input**. Drag the treadle up or down,
+drag the horizontal intensity slider, or focus the slider and use the arrow
+keys. At 0% you hear the dry input, at 100% the filtered signal. Intermediate
+settings blend the two. Moving the pedal selects its output in the live monitor.
+The schematic inspector and live panel edit the same saved wiper position.
+
 ## License
 
 MIT.

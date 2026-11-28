@@ -1,0 +1,38 @@
+.pedal-control, .ab .pedal-control {
+  display: flex; align-items: center; gap: 14px; padding: 10px 14px;
+  color: #f0f4e9; background: #202923; border: 1px solid #4b5b4d; border-radius: 8px;
+  min-width: 0; cursor: pointer; font: 14px/1.25 system-ui, sans-serif;
+}
+.pedal-treadle {
+  touch-action: none; cursor: ns-resize; user-select: none;
+  display: grid; place-items: center; width: 35px; height: 54px; flex: none;
+  background: #111814; border: 1px solid #5d6d60; border-radius: 6px;
+}
+.pedal-treadle i {
+  display: block; width: 25px; height: 44px; border: 2px solid #adc4a2;
+  background: repeating-linear-gradient(0deg,#5c715b 0 2px,#364637 2px 5px);
+  border-radius: 4px; box-shadow: 0 3px 2px #0d120d;
+}
+.pedal-track { flex: 1; min-width: 0; }
+.pedal-heading,.pedal-ends { display: flex; justify-content: space-between; align-items: baseline; }
+.pedal-control .pedal-heading strong { color: #f0f4e9; }
+.pedal-heading b { font: 600 14px ui-monospace,monospace; color: #cef18f; }
+.pedal-ends { font-size: 12px; color: #c0cbbd; }
+.pedal-track input[type="range"] {
+  display: block; width: 100%; height: 24px; margin: 0; padding: 0; border: 0;
+  appearance: none; background: transparent; cursor: ew-resize; touch-action: pan-y;
+}
+.pedal-track input::-webkit-slider-runnable-track {
+  height: 5px; border-radius: 4px; background: linear-gradient(to right,#b4db82 var(--travel),#607164 var(--travel));
+}
+.pedal-track input::-webkit-slider-thumb {
+  appearance: none; width: 16px; height: 18px; margin-top: -6.5px; border: 2px solid #eef7df;
+  background: #829f70; border-radius: 4px; box-shadow: 0 1px 3px #121912;
+}
+.pedal-track input::-moz-range-track { height: 5px; background: #607164; }
+.pedal-track input::-moz-range-progress { height: 5px; background: #b4db82; }
+.pedal-track input::-moz-range-thumb { width: 13px; height: 16px; border: 2px solid #eef7df; background: #829f70; border-radius: 4px; }
+.pedal-track input:focus-visible { outline: 2px solid #c3f16c; outline-offset: 2px; }
+.live-edit-bar .pedal-control { width: clamp(160px,20vw,275px); padding: 4px 9px; }
+.live-edit-bar .pedal-treadle { display: none; }
+.live-edit-bar .pedal-track input { height: 19px; }

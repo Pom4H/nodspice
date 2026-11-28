@@ -28,6 +28,10 @@ export const COMPONENT_DEFINITIONS: Record<ComponentKind, ComponentDefinition> =
       {id: 'out', x: 112, y: 32, direction: 'right'},
     ],
   },
+  potentiometer: {
+    kind: 'potentiometer', title: 'Expression pedal', shortTitle: 'RV', width: 112, height: 64,
+    ports: [...horizontalPorts('a', 'b'), { id: 'wiper', x: 56, y: 64, direction: 'bottom' }],
+  },
   resistor: {
     kind: 'resistor',
     title: 'Resistor',
@@ -133,6 +137,8 @@ export function createComponent(
   const label = nextLabel(kind, components);
   const base = { id, kind, label, x: position.x, y: position.y };
   switch (kind) {
+    case 'potentiometer':
+      return { ...base, kind, properties: { resistance: 100_000, position: 50 } };
     case 'opamp':
       return { ...base, kind, properties: { gain: 1e6 } };
     case 'resistor':

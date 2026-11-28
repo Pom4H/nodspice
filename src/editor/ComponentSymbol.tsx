@@ -10,6 +10,13 @@ type ComponentSymbolProps = {
 
 function CircuitGlyph({ component }: { component: CircuitComponent }) {
   switch (component.kind) {
+    case 'potentiometer': {
+      const tip = 26 + 0.6 * component.properties.position;
+      return <g className="symbol-stroke">
+        <path d="M0 32H23 M23 24H89V40H23Z M89 32H112" />
+        <path d={`M56 64V58L${tip} 41 m-5 6 5-6 3 7`} />
+      </g>;
+    }
     case 'opamp':
       return <g className="symbol-stroke">
         <path d="M0 16H25 M0 48H25 M25 2L85 32L25 62Z M85 32H112 M32 16H44 M38 10V22 M32 48H44" />

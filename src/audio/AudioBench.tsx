@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CircuitDocument } from '../domain/types';
+import type { CircuitDocument, CircuitComponent } from '../domain/types';
 import { EXAMPLES, type ExampleId } from '../domain/examples';
 import { compileCircuit } from '../domain/netlist';
 import { decodeClip, demoClip, MAX_SECONDS, RATE, toWave, type Clip } from './source';
@@ -85,6 +85,7 @@ function saveWave(track: Float32Array, name: string) {
 type Props = {
   circuit: CircuitDocument;
   example: ExampleId | null;
+  onUpdateComponent: (part: CircuitComponent) => void;
   onExample: (id: ExampleId) => void;
   onEditor: () => void;
   onAudio: () => void;
@@ -94,7 +95,7 @@ type Props = {
   clip: Clip;
   onClip: (clip: Clip) => void;
 };
-export function AudioBench({ circuit, example, onExample, onEditor, onAudio, editing, live, setLive, clip, onClip }: Props) {
+export function AudioBench({ circuit, example, onUpdateComponent, onExample, onEditor, onAudio, editing, live, setLive, clip, onClip }: Props) {
   const compiled = useMemo(() => compileCircuit(circuit), [circuit]);
   const sources = circuit.components.filter((p) => p.kind === 'voltageSource');
   const [selectedSource, setSource] = useState(''),
@@ -135,6 +136,8 @@ export function AudioBench({ circuit, example, onExample, onEditor, onAudio, edi
       ),
     [compiled, circuit.components],
   );
+  const [liveSource, setLiveSource] = useState<'device' | 'clip'>(() =>
+    new URLSearchParams(location.search).get('source') === 'clip' ? 'clip' : 'device');
   const pinnedNode = compiled.portToNode[probe];
   const extra = nodes.includes(pinnedNode)
     ? pinnedNode
@@ -148,6 +151,8 @@ export function AudioBench({ circuit, example, onExample, onEditor, onAudio, edi
         : named,
     [extra, named, pinLabels, probe, compiled],
   );
+  const pedal = circuit.components.find(p => p.kind === 'potentiometer' &&
+    outputs.some(o => o.key === p.id + ':wiper'));
   const [render, setRender] = useState<{
     tracks: Float32Array[];
     progress: number;
@@ -299,6 +304,9 @@ export function AudioBench({ circuit, example, onExample, onEditor, onAudio, edi
     <div className={editing ? "ab ab-docked" : "ab"}>
       {live && (
         <LiveInput
+          pedal={pedal?.kind === 'potentiometer' ? pedal : undefined}
+          initialMode={liveSource}
+          onUpdatePedal={onUpdateComponent}
           clip={clip}
           onFile={openFile}
           fileStatus={message}
@@ -395,10 +403,17 @@ export function AudioBench({ circuit, example, onExample, onEditor, onAudio, edi
               <Icon name="mic" />
               {recording ? 'Finish take' : 'Record mic'}
             </button>
+            {pedal && <button disabled={loading || recording} onClick={() => {
+              player.stop();
+              setBus(outputs.findIndex(output => output.key === pedal.id + ':wiper') + 1);
+              setLiveSource('clip');
+              setLive(true);
+            }}>Open pedal</button>}
             <button
               disabled={loading || recording || !source || !outputs.length}
               onClick={() => {
                 player.stop();
+                setLiveSource('device');
                 setLive(true);
               }}
             >

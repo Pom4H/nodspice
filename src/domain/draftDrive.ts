@@ -52,6 +52,11 @@ r('R17', 870, 630, 1e4, 'buf', 'p6');
 r('R20', 1070, 680, 1e4, 'p6', '0');
 op('U6', 1270, 500, 'p6', 'm6', 'high');
 add({ id: 'GND', label: 'Vref', kind: 'ground', x: 660, y: 785, properties: {} }, { gnd: '0' });
+// The treadle blends the buffered input and the U3 low-pass output.
+add({
+  id: 'RV1', label: 'Tone pedal', kind: 'potentiometer', x: 255, y: 300,
+  properties: { resistance: 100_000, position: 50 },
+}, { a: 'buf', b: 'low', wiper: 'pedal' });
 const wires: Wire[] = [];
 for (const [net, pins] of nets) {
   const [from, ...others] = pins;
@@ -64,6 +69,7 @@ export const draftDrive: CircuitDocument = {
   components,
   wires,
   audioProbes: [
+    { componentId: 'RV1', portId: 'wiper', label: 'Pedal out' },
     { componentId: 'U3', portId: 'out', label: 'Low' },
     { componentId: 'U5', portId: 'out', label: 'Mid' },
     { componentId: 'U6', portId: 'out', label: 'High' },

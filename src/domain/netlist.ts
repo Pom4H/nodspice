@@ -115,6 +115,17 @@ export function compileCircuit(document: CircuitDocument): CompiledCircuit {
 
   const elements = document.components.flatMap<SolverElement>((component) => {
     switch (component.kind) {
+      case 'potentiometer': {
+        const fraction = Math.min(1, Math.max(0, component.properties.position / 100));
+        const wiper = node(component, 'wiper');
+        // Finite end contact also permits the wiper to be wired to either end.
+        const segment = (side: 'a' | 'b', portion: number): SolverElement => ({
+          type: 'resistor', id: component.id + ':' + side,
+          a: node(component, side), b: wiper,
+          resistance: Math.max(0.001, portion * component.properties.resistance),
+        });
+        return [segment('a', fraction), segment('b', 1 - fraction)];
+      }
       case 'opamp':
         return [{ type: 'vcvs', id: component.id, positive: node(component,'out'), negative:'0',
           controlPositive: node(component,'plus'), controlNegative: node(component,'minus'), gain:component.properties.gain }];
@@ -212,6 +223,7 @@ function componentCurrentPorts(component: CircuitComponent): [string, string] | 
       return ['anode', 'cathode'];
     case 'opamp':
       return ['out', '$reference'];
+    case 'potentiometer':
     case 'ground':
       return null;
   }
@@ -238,6 +250,14 @@ export function wireCurrents(
   const injections = new Map<string, number>();
 
   for (const component of document.components) {
+    if (component.kind === 'potentiometer') {
+      for (const side of ['a', 'b']) {
+        const current = elementCurrents[component.id + ':' + side] ?? 0;
+        addValue(injections, terminalKey(component.id, side), -current);
+        addValue(injections, terminalKey(component.id, 'wiper'), current);
+      }
+      continue;
+    }
     const ports = componentCurrentPorts(component);
     if (!ports) continue;
     const current = elementCurrents[component.id] ?? 0;

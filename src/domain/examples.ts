@@ -131,7 +131,7 @@ const hardwareWalletPower: CircuitDocument = {
 };
 
 export const EXAMPLES = [
-  { id: 'draftdrive', title: 'DraftDrive', description: 'Three-band active audio crossover.', document: draftDrive },
+  { id: 'draftdrive', title: 'DraftDrive', description: 'Three-band crossover with a dry-to-low-pass expression pedal.', document: draftDrive },
   { id: 'rc-divider', title: 'RC divider', description: 'Transient Backward-Euler charge into a loaded divider.', document: rcDivider },
   { id: 'diode-clamp', title: 'Diode clamp', description: 'Nonlinear Newton iteration around a silicon diode.', document: diodeClamp },
   { id: 'reserve-power', title: 'Reserve power', description: 'A compact power path with a storage capacitor and load.', document: reservePower },

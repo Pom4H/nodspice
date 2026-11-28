@@ -386,7 +386,7 @@ export default function App() {
   return (
     <div className={!audioView && liveOpen && audioClip ? 'editing-with-monitor' : undefined}>
       {(audioView || liveOpen) && audioClip && <AudioBench circuit={document} example={exampleId}
-        onExample={chooseExample} clip={audioClip} onClip={setAudioClip} onEditor={showEditor}
+        onExample={chooseExample} onUpdateComponent={updateComponent} clip={audioClip} onClip={setAudioClip} onEditor={showEditor}
         onAudio={showAudio} editing={!audioView} live={liveOpen} setLive={setLiveOpen}/>}
       {(!audioView || !audioClip) &&
     <div className="app-shell">
