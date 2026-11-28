@@ -46,6 +46,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 control_positive: w[3].into(),
                 control_negative: w[4].into(),
                 gain: w[5].parse()?,
+                tempo_bpm: None,
             },
             b'V' | b'B' if w[0] == "Vtest" || w[0] == "Btones" => Element::VoltageSource {
                 id,

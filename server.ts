@@ -12,6 +12,7 @@ const server = Bun.serve({
     console: true,
   },
   routes: {
+    '/strat-loop.mp3': () => new Response(Bun.file('./public/strat-loop.mp3')),
     '/live-worklet.js': () => audioBundle('./src/audio/live-worklet.js'),
     '/audio-worker.js': () => audioBundle('./src/audio/worker.ts'),
     '/nodspice_solver_bg.wasm': () => new Response(Bun.file('./src/wasm/pkg/nodspice_solver_bg.wasm')),

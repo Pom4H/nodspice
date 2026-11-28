@@ -136,8 +136,10 @@ export function AudioBench({ circuit, example, onUpdateComponent, onExample, onE
       ),
     [compiled, circuit.components],
   );
-  const [liveSource, setLiveSource] = useState<'device' | 'clip'>(() =>
-    new URLSearchParams(location.search).get('source') === 'clip' ? 'clip' : 'device');
+  const [liveSource, setLiveSource] = useState<'device' | 'clip' | 'guitar'>(() => {
+    const mode = new URLSearchParams(location.search).get('source');
+    return mode === 'guitar' || mode === 'clip' ? mode : 'device';
+  });
   const pinnedNode = compiled.portToNode[probe];
   const extra = nodes.includes(pinnedNode)
     ? pinnedNode
@@ -406,7 +408,7 @@ export function AudioBench({ circuit, example, onUpdateComponent, onExample, onE
             {pedal && <button disabled={loading || recording} onClick={() => {
               player.stop();
               setBus(outputs.findIndex(output => output.key === pedal.id + ':wiper') + 1);
-              setLiveSource('clip');
+              setLiveSource(clip.detail === 'Built-in loop' ? 'guitar' : 'clip');
               setLive(true);
             }}>Open pedal</button>}
             <button

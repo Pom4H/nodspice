@@ -5,6 +5,7 @@ const root = normalize(join(import.meta.dir, '..', 'dist'));
 const mime: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.mp3': 'audio/mpeg',
   '.css': 'text/css; charset=utf-8',
   '.wasm': 'application/wasm',
   '.svg': 'image/svg+xml',

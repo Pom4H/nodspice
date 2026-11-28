@@ -21,7 +21,7 @@ type ComponentBase<K extends ComponentKind, P> = {
   properties: P;
 };
 
-export type PedalPot = ComponentBase<'potentiometer', { resistance: number; position: number }>;
+export type PedalPot = ComponentBase<'potentiometer', { resistance: number; position: number; tempo?: number; bypassed?: boolean }>;
 export type ResistorComponent = ComponentBase<'resistor', { resistance: number }>;
 export type CapacitorComponent = ComponentBase<'capacitor', { capacitance: number }>;
 export type VoltageSourceComponent = ComponentBase<'voltageSource', { voltage: number }>;
@@ -85,7 +85,7 @@ export type SelectedItem =
   | null;
 
 export type SolverElement =
-  | { type: 'vcvs'; id: string; positive: string; negative: string; controlPositive: string; controlNegative: string; gain: number }
+  | { type: 'vcvs'; id: string; positive: string; negative: string; controlPositive: string; controlNegative: string; gain: number; tempoBpm?: number }
   | { type: 'resistor'; id: string; a: string; b: string; resistance: number }
   | { type: 'capacitor'; id: string; a: string; b: string; capacitance: number }
   | {

@@ -21,6 +21,7 @@ fn differential_source_tracks_each_driven_sample_with_the_correct_polarity() {
                 control_positive: "in".into(),
                 control_negative: "ref".into(),
                 gain: 2.0,
+                tempo_bpm: None,
             },
         ],
         options: SolveOptions::default(),
@@ -162,4 +163,49 @@ fn realtime_quanta_match_a_continuous_rc_render() {
         }
     }
     assert!(live.process_into(&[0.0], &mut []).is_err());
+}
+
+#[test]
+fn tremolo_tracks_tempo_across_blocks_and_drives_downstream_components() {
+    use nodspice_solver::AudioRender;
+    for bpm in [60., 120., 180.] {
+        let resistor = |id: &str, a: &str, b: &str| Element::Resistor {
+            id: id.into(),
+            a: a.into(),
+            b: b.into(),
+            resistance: 1000.0,
+        };
+        let circuit = CircuitInput {
+            ground: "0".into(),
+            options: SolveOptions::default(),
+            elements: vec![
+                Element::VoltageSource {
+                    id: "vin".into(),
+                    positive: "in".into(),
+                    negative: "0".into(),
+                    voltage: 0.0,
+                },
+                Element::Vcvs {
+                    id: "pedal".into(),
+                    positive: "out".into(),
+                    negative: "0".into(),
+                    control_positive: "in".into(),
+                    control_negative: "0".into(),
+                    gain: 1.0,
+                    tempo_bpm: Some(bpm),
+                },
+                resistor("r1", "out", "tap"),
+                resistor("r2", "tap", "0"),
+            ],
+        };
+        let mut render = AudioRender::new(circuit, "vin", vec!["tap".into()], 8000.).unwrap();
+        for block in 0..125 {
+            let samples = render.process(&[1.; 128]).unwrap();
+            for (i, v) in samples.iter().enumerate() {
+                let phase = (128 * block + i) as f64 / 8000. * bpm / 60.;
+                let gain = 0.65 + 0.35 * (phase * std::f64::consts::TAU).cos();
+                assert_abs_diff_eq!(*v as f64, 0.5 * gain, epsilon = 1e-6);
+            }
+        }
+    }
 }

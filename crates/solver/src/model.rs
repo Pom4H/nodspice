@@ -59,6 +59,8 @@ pub enum Element {
         control_positive: String,
         control_negative: String,
         gain: f64,
+        #[serde(default)]
+        tempo_bpm: Option<f64>,
     },
     CurrentSource {
         id: String,

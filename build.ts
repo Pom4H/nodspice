@@ -22,6 +22,7 @@ for (const [entry, name] of [['worker.ts', 'audio-worker.js'], ['live-worklet.js
 }
 
 await Promise.all([
+  cp('public/strat-loop.mp3', 'dist/strat-loop.mp3'),
   cp('public/favicon.svg', 'dist/favicon.svg'),
   cp('src/wasm/pkg/nodspice_solver_bg.wasm', 'dist/nodspice_solver_bg.wasm'),
 ]);

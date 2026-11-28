@@ -67,7 +67,7 @@ test('DraftDrive exposes three distinct, driven op-amp outputs', () => {
   const doc = cloneExample('draftdrive');
   const c = compileCircuit(doc);
   expect(c.diagnostics).toEqual([]);
-  const amps = c.input.elements.filter(e => e.type === 'vcvs');
+  const amps = c.input.elements.filter(e => e.type === 'vcvs').filter(e => !e.tempoBpm);
   expect(amps).toHaveLength(4);
   expect(new Set(doc.audioProbes?.filter(p=>p.portId === 'out').map(p=>c.portToNode[p.componentId+':'+p.portId])).size).toBe(3);
   expect(amps.find(e=>e.id==='U3')?.controlNegative).toBe(c.portToNode['U3:out']);
@@ -85,9 +85,25 @@ test('DraftDrive pedal wiper sweeps between the input and low-pass output', () =
       ['a', 'Vin:positive', position / 100], ['b', 'U3:out', 1 - position / 100],
     ] as const) {
       expect(input.elements.find(e => e.id === pedal.id + ':' + side)).toMatchObject({
-        type: 'resistor', a: portToNode[pin], b: portToNode[pedal.id + ':wiper'],
+        type: 'resistor', a: portToNode[pin], b: pedal.id + ':tone',
         resistance: Math.max(0.001, fraction * pedal.properties.resistance),
       });
     }
   }
+});
+
+test('bypass routes A to the wiper and preserves the active setting', () => {
+  const doc = cloneExample('draftdrive');
+  const pot = doc.components.find(p => p.kind === 'potentiometer');
+  if (!pot || pot.kind !== 'potentiometer') throw new Error('Missing pedal');
+  pot.properties.position = 72;
+  const active = compileCircuit(doc).input;
+  pot.properties.bypassed = true;
+  const { input, portToNode } = compileCircuit(doc);
+  expect(input.elements.find(e => e.id === pot.id + ':a')).toMatchObject({
+    a: portToNode['Vin:positive'], b: portToNode[pot.id + ':wiper'], resistance: 0.001,
+  });
+  expect(input.elements.some(e => e.id === pot.id + ':b')).toBe(false);
+  pot.properties.bypassed = false;
+  expect(compileCircuit(doc).input).toEqual(active);
 });

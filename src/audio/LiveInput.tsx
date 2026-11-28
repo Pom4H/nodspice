@@ -21,7 +21,7 @@ type Props = {
   initialBus: number;
   onClose: () => void;
 };
-type Mode = 'device' | 'clip';
+type Mode = 'device' | 'clip' | 'guitar';
 type Session = {
   context: AudioContext;
   cancel: AbortController;
@@ -186,14 +186,22 @@ export function LiveInput({
       // Resume in the click handler, before awaiting permission or assets (mobile browsers).
       const resumed = context.resume();
       const prepareDrive = async () => {
-        if (selectedMode === 'clip') {
-          const buffer = context.createBuffer(1, clip.samples.length, RATE);
-          buffer.getChannelData(0).set(clip.samples);
+        if (selectedMode !== 'device') {
+          let buffer: AudioBuffer;
+          if (selectedMode === 'guitar') {
+            const res = await fetch(new URL('strat-loop.mp3', document.baseURI), { signal });
+            if (!res.ok) throw new Error('Could not load the guitar loop.');
+            buffer = await context.decodeAudioData(await res.arrayBuffer());
+            if (signal.aborted) return;
+          } else {
+            buffer = context.createBuffer(1, clip.samples.length, RATE);
+            buffer.getChannelData(0).set(clip.samples);
+          }
           const player = context.createBufferSource();
           player.buffer = buffer;
           player.loop = true;
           session.drive = player;
-          return { label: clip.name, player };
+          return { label: selectedMode === 'guitar' ? 'Stratocaster DI' : clip.name, player };
         }
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: {
@@ -302,10 +310,10 @@ export function LiveInput({
     }
   }
   const pedalControl = pedal && (
-    <PedalControl value={pedal.properties.position} tone={pedal.id === 'RV1' && !!outputs.find(o => o.key === 'U3:out')}
-      onChange={(position) => {
+    <PedalControl pedal={pedal}
+      onUpdate={(next) => {
         setProbeKey(pedal.id + ':wiper');
-        onUpdatePedal({ ...pedal, properties: { ...pedal.properties, position } });
+        onUpdatePedal(next);
       }} />
   );
   if (editing)
@@ -343,7 +351,7 @@ export function LiveInput({
   return (
     <dialog ref={dialog} className="ab-live" onCancel={onClose} aria-labelledby="live-title">
       <div className="ab-panel-head">
-        <h2 id="live-title">Live input</h2>
+        <h2 id="live-title">{pedal ? pedal.label : 'Live input'}</h2>
         <button autoFocus onClick={onClose} aria-label="Close live input">
           ×
         </button>
@@ -361,6 +369,7 @@ export function LiveInput({
             }}
           >
             <option value="device">Microphone / audio interface</option>
+            <option value="guitar">Guitar loop · Stratocaster DI</option>
             <option value="clip">Loaded clip · {clip.name}</option>
           </select>
         </label>
@@ -406,6 +415,7 @@ export function LiveInput({
             </select>
           </label>
         )}
+        {pedalControl}
         <div className="ab-timebar">
           <span>
             {sourceLabel} → {bus ? outputs[bus - 1]?.name : 'Input'}
@@ -427,7 +437,6 @@ export function LiveInput({
             vectorEffect="non-scaling-stroke"
           />
         </svg>
-        {pedalControl}
         <div className="ab-live-buses">
           {['Input', ...outputs.map((o) => o.name)].map((name, i) => (
             <button key={i} aria-pressed={i === bus} onClick={() => setBus(i)}>
@@ -440,7 +449,7 @@ export function LiveInput({
             status ||
             (mode === 'device'
               ? 'Connect your instrument and listen on headphones.'
-              : 'The loaded clip loops through the live circuit.')}
+              : 'Press Listen live to play the loop through the pedal.')}
           {phase === 'live' && reading.frames > 0
             ? ' · ' + reading.rate / 1000 + ' kHz · ' + reading.frames + ' frames'
             : ''}

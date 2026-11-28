@@ -99,8 +99,7 @@ function ComponentFields({
   switch (component.kind) {
     case 'potentiometer':
       return <>
-        <PedalControl value={component.properties.position} onChange={(position) =>
-          onUpdate({ ...component, properties: { ...component.properties, position } })} />
+        <PedalControl pedal={component} onUpdate={onUpdate} />
         <EngineeringField label="Track resistance" value={component.properties.resistance}
           unit="Ω" min={1} onValue={(resistance) =>
             onUpdate({ ...component, properties: { ...component.properties, resistance } })} />

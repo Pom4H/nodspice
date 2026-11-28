@@ -71,6 +71,9 @@ impl AudioProcessor {
         self.input.resize(frames, 0.0);
         self.output.resize(frames * self.render.channels(), 0.0);
     }
+    pub fn inherit_phases(&mut self, previous: &AudioProcessor) {
+        self.render.inherit_phases(&previous.render);
+    }
     pub fn input_ptr(&self) -> *const f32 {
         self.input.as_ptr()
     }

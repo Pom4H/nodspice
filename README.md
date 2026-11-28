@@ -152,14 +152,20 @@ Moving a component or changing its label does not rebuild the audio model.
 If a replacement model cannot be solved, the monitor reports the error and
 continues playing the last valid circuit until the circuit is repaired.
 
-DraftDrive includes a 100 kΩ expression pedal (RV1). Its ends connect to
-the buffered input and the U3 low-pass output. **Pedal out** monitors the
-wiper. Choose **Open pedal** and **Listen live** to try a looping clip, or
-select your audio interface under **Live input**. Drag the treadle up or down,
-drag the horizontal intensity slider, or focus the slider and use the arrow
-keys. At 0% you hear the dry input, at 100% the filtered signal. Intermediate
-settings blend the two. Moving the pedal selects its output in the live monitor.
-The schematic inspector and live panel edit the same saved wiper position.
+DraftDrive includes a **Tone Tremolo** pedal wired into the schematic. **Tone**
+blends the U3 low-pass return with the dry input (dark to bright). **Tempo**
+sets one smooth tremolo cycle per beat, between 40 and 240 BPM. Click **Tap**
+twice or more in time to set it by ear. The amplitude envelope moves from 30%
+to 100%. **Bypass** sends input A directly to the output and keeps both settings.
+The schematic face, inspector and live monitor share the same controls.
+Choose **Listen live** to audition the pedal, or export **Pedal out** as WAV.
+
+Add a **Tremolo pedal** from the toolbar to wire another instance.
+A takes the dry signal, B takes the filter return, and the wiper is the
+buffered effect output. Drag its label or casing to move it.
+
+The built-in Stratocaster DI loop is an excerpt of take 026 from
+[Julian-br/GuitarJam](https://huggingface.co/datasets/Julian-br/GuitarJam), CC0.
 
 ## License
 

@@ -235,6 +235,11 @@ export default function App() {
     setDocument((current) => ({
       ...current,
       components: [...current.components, component],
+      ...(component.kind === 'potentiometer' && {
+        audioProbes: [...(current.audioProbes ?? []), {
+          componentId: component.id, portId: 'wiper', label: component.label + ' out',
+        }],
+      }),
     }));
     setSelected({ type: 'component', id: component.id });
     setPendingPort(null);
@@ -252,6 +257,7 @@ export default function App() {
       setDocument((current) => ({
         ...current,
         components: current.components.filter((component) => component.id !== selected.id),
+        audioProbes: current.audioProbes?.filter(probe => probe.componentId !== selected.id),
         wires: current.wires.filter(
           (wire) =>
             wire.from.componentId !== selected.id && wire.to.componentId !== selected.id,
@@ -522,6 +528,7 @@ export default function App() {
             pendingPort={pendingPort}
             fitRevision={layoutRevision}
             onSelect={setSelected}
+            onUpdateComponent={updateComponent}
             onMoveComponent={moveComponent}
             onPortClick={choosePort}
           />

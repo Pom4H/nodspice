@@ -54,8 +54,8 @@ op('U6', 1270, 500, 'p6', 'm6', 'high');
 add({ id: 'GND', label: 'Vref', kind: 'ground', x: 660, y: 785, properties: {} }, { gnd: '0' });
 // The treadle blends the buffered input and the U3 low-pass output.
 add({
-  id: 'RV1', label: 'Tone pedal', kind: 'potentiometer', x: 255, y: 300,
-  properties: { resistance: 100_000, position: 50 },
+  id: 'RV1', label: 'Tone Tremolo', kind: 'potentiometer', x: 209, y: 234,
+  properties: { resistance: 100_000, position: 50, tempo: 120 },
 }, { a: 'buf', b: 'low', wiper: 'pedal' });
 const wires: Wire[] = [];
 for (const [net, pins] of nets) {

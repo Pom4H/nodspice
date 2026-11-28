@@ -1,35 +1,52 @@
-import type { CSSProperties, PointerEvent } from 'react';
+import { useRef, useState } from 'react';
+import type { PedalPot } from '../domain/types';
 import './pedal.css';
 
-type Props = { value: number; onChange: (value: number) => void; tone?: boolean };
+type Props = { pedal: PedalPot; onUpdate: (part: PedalPot) => void };
 
-export function PedalControl({ value, onChange, tone = false }: Props) {
-  function setFromTreadle(event: PointerEvent<HTMLSpanElement>) {
-    const rect = event.currentTarget.getBoundingClientRect();
-    onChange(Math.max(0, Math.min(100, Math.round(100 * (rect.bottom - event.clientY) / rect.height))));
+export function PedalControl({ pedal, onUpdate }: Props) {
+  const { position, tempo = 120, bypassed = false } = pedal.properties;
+  const taps = useRef<number[]>([]);
+  const [waiting, setWaiting] = useState(false);
+  function update(change: Partial<PedalPot['properties']>) {
+    onUpdate({ ...pedal, properties: { ...pedal.properties, ...change } });
   }
+  function tap() {
+    const now = performance.now();
+    const last = taps.current.at(-1);
+    if (last === undefined || now - last > 1500) taps.current = [];
+    else if (now - last < 240) return;
+    taps.current = [...taps.current.slice(-4), now];
+    const count = taps.current.length - 1;
+    setWaiting(!count);
+    if (count) update({ tempo: Math.min(240, Math.max(40, Math.round(60_000 * count / (now - taps.current[0])))) });
+  }
+  const tone = 100 - position;
   return (
-    <label className="pedal-control" style={{ '--travel': value + '%' } as CSSProperties}>
-      <span className="pedal-treadle" aria-hidden="true" title="Drag up for more intensity"
-        onPointerDown={event => {
-          if (event.button !== 0) return;
-          event.currentTarget.setPointerCapture(event.pointerId);
-          setFromTreadle(event);
-        }}
-        onPointerMove={event => {
-          if (event.currentTarget.hasPointerCapture(event.pointerId)) setFromTreadle(event);
-        }}>
-        <i style={{ transform: 'perspective(90px) rotateX(' + (25 - value / 2) + 'deg)' }} />
-      </span>
-      <span className="pedal-track">
-        <span className="pedal-heading">
-          <strong>{tone ? 'Tone pedal' : 'Pedal intensity'}</strong><b>{value}%</b>
-        </span>
-        <input type="range" min="0" max="100" step="1" value={value}
-          aria-label="Pedal intensity" aria-valuetext={value + ' percent'}
-          onChange={e => onChange(e.currentTarget.valueAsNumber)} />
-        <span className="pedal-ends"><span>{tone ? 'Dry' : 'Heel · A'}</span><span>{tone ? 'Low-pass' : 'Toe · B'}</span></span>
-      </span>
-    </label>
+    <div className="pedal-controls" data-bypassed={bypassed}>
+      <label className="pedal-param">
+        <span><strong>Tone</strong><b>{tone}%</b></span>
+        <input aria-label="Tone" type="range" min="0" max="100" value={tone}
+          aria-valuetext={tone + ' percent brightness'} onChange={e => update({ position: 100 - e.currentTarget.valueAsNumber })} />
+        <small><span>Dark</span><span>Bright</span></small>
+      </label>
+      <label className="pedal-param">
+        <span><strong>Tempo</strong><b>{pedal.properties.tempo === undefined ? 'Off' : tempo + ' BPM'}</b></span>
+        <input aria-label="Tempo" type="range" min="40" max="240" value={tempo}
+          aria-valuetext={tempo + ' beats per minute'} onChange={e => {
+            taps.current = []; setWaiting(false); update({ tempo: e.currentTarget.valueAsNumber });
+          }} />
+        <small><span>40</span><span>240</span></small>
+      </label>
+      <div className="pedal-actions">
+        <button type="button" className="pedal-tap" aria-label="Tap tempo" title="Tap twice or more to set BPM" onClick={tap}>
+          {waiting ? 'Tap again' : 'Tap tempo'}
+        </button>
+        <button type="button" className="pedal-switch" aria-label="Bypass pedal" aria-pressed={bypassed}
+          onClick={() => update({ bypassed: !bypassed })}>
+          <i aria-hidden="true" />{bypassed ? 'Bypassed' : 'Effect on'}
+        </button>
+      </div>
+    </div>
   );
 }

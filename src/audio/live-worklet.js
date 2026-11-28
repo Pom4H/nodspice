@@ -63,6 +63,7 @@ class CircuitMonitor extends AudioWorkletProcessor {
       } else if (data.patch && this.model) {
         try {
           const next = new MonitorModel(this.memory, data.patch);
+          next.solver.inherit_phases(this.model.solver);
           this.old?.free();
           this.old = this.model;
           this.model = next;

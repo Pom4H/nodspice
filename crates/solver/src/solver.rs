@@ -91,6 +91,11 @@ pub fn solve_dc(input: &CircuitInput) -> Result<SolveResult, SolverError> {
     })
 }
 
+// One smooth amplitude cycle per quarter note; fixed depth leaves the attack audible.
+fn tremolo_gain(phase: f64) -> f64 {
+    0.65 + 0.35 * (std::f64::consts::TAU * phase).cos()
+}
+
 pub fn simulate_transient(
     input: &CircuitInput,
     timestep: f64,
@@ -156,6 +161,16 @@ pub fn simulate_driven(
 
     for step_index in 1..=steps {
         drive(&mut input.elements, step_index as f64 * timestep);
+        for element in &mut input.elements {
+            if let Element::Vcvs {
+                tempo_bpm: Some(bpm),
+                gain,
+                ..
+            } = element
+            {
+                *gain = tremolo_gain(step_index as f64 * timestep * *bpm / 60.0);
+            }
+        }
         let result = solve_step(
             input,
             &topology,
@@ -575,6 +590,13 @@ fn validate(input: &CircuitInput) -> Result<(), SolverError> {
                 id, capacitance, ..
             } if !capacitance.is_finite() || *capacitance <= 0.0 => {
                 return Err(SolverError::InvalidValue(format!("capacitance for {id}")));
+            }
+            Element::Vcvs {
+                id,
+                tempo_bpm: Some(bpm),
+                ..
+            } if !(40.0..=240.0).contains(bpm) => {
+                return Err(SolverError::InvalidValue(format!("tempo for {id}")));
             }
             Element::Vcvs { id, gain, .. } if !gain.is_finite() => {
                 return Err(SolverError::InvalidValue(format!("gain for {id}")));

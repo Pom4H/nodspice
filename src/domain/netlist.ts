@@ -117,14 +117,21 @@ export function compileCircuit(document: CircuitDocument): CompiledCircuit {
     switch (component.kind) {
       case 'potentiometer': {
         const fraction = Math.min(1, Math.max(0, component.properties.position / 100));
-        const wiper = node(component, 'wiper');
+        const output = node(component, 'wiper');
+        const wiper = component.properties.bypassed || component.properties.tempo === undefined ? output : component.id + ':tone';
         // Finite end contact also permits the wiper to be wired to either end.
         const segment = (side: 'a' | 'b', portion: number): SolverElement => ({
           type: 'resistor', id: component.id + ':' + side,
           a: node(component, side), b: wiper,
           resistance: Math.max(0.001, portion * component.properties.resistance),
         });
-        return [segment('a', fraction), segment('b', 1 - fraction)];
+        if (component.properties.bypassed) return [segment('a', 0)];
+        const track = [segment('a', fraction), segment('b', 1 - fraction)];
+        if (component.properties.tempo === undefined) return track; // Original passive pedal documents.
+        return [...track, {
+          type: 'vcvs', id: component.id + ':vca', positive: output, negative: '0',
+          controlPositive: wiper, controlNegative: '0', gain: 1, tempoBpm: component.properties.tempo,
+        }];
       }
       case 'opamp':
         return [{ type: 'vcvs', id: component.id, positive: node(component,'out'), negative:'0',
@@ -254,8 +261,9 @@ export function wireCurrents(
       for (const side of ['a', 'b']) {
         const current = elementCurrents[component.id + ':' + side] ?? 0;
         addValue(injections, terminalKey(component.id, side), -current);
-        addValue(injections, terminalKey(component.id, 'wiper'), current);
+        if (component.properties.bypassed || component.properties.tempo === undefined) addValue(injections, terminalKey(component.id, 'wiper'), current);
       }
+      if (!component.properties.bypassed && component.properties.tempo !== undefined) addValue(injections, terminalKey(component.id, 'wiper'), -(elementCurrents[component.id + ':vca'] ?? 0));
       continue;
     }
     const ports = componentCurrentPorts(component);
