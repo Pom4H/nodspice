@@ -630,3 +630,14 @@
 }
 .ab-live .ab-live-volume { margin-left:auto; display:flex; align-items:center; gap:8px }
 .ab-live-volume input { width:85px; accent-color:var(--ab-accent) }
+.editing-with-monitor {display:flex; flex-direction:column; height:100dvh;}
+.editing-with-monitor > .app-shell {flex:1; min-height:0; height:auto}
+.ab.ab-docked {height:auto; flex:none; overflow:visible; border-bottom:1px solid var(--ab-line)}
+.live-edit-bar {display:flex; align-items:center; gap:12px; padding:7px 14px; font-size:12px}
+.live-edit-bar strong {color:var(--ab-accent)}
+.live-edit-bar label {display:flex;align-items:center;gap:6px}
+.live-edit-bar select {max-width:180px}
+.live-edit-bar output {font:12px ui-monospace,monospace; white-space:nowrap}
+.live-edit-bar [role=status] {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ab-dim)}
+.live-edit-bar button {padding:6px 10px}
+@media(max-width:700px){.live-edit-bar {gap:5px 9px;flex-wrap:wrap}.live-edit-bar [role=status]{flex-basis:28%}.live-edit-bar select {max-width:135px}.ab-live .ab-controls{flex-wrap:wrap}}

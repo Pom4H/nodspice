@@ -87,10 +87,14 @@ type Props = {
   example: ExampleId | null;
   onExample: (id: ExampleId) => void;
   onEditor: () => void;
+  onAudio: () => void;
+  editing: boolean;
+  live: boolean;
+  setLive: (open:boolean) => void;
   clip: Clip;
   onClip: (clip: Clip) => void;
 };
-export function AudioBench({ circuit, example, onExample, onEditor, clip, onClip }: Props) {
+export function AudioBench({ circuit, example, onExample, onEditor, onAudio, editing, live, setLive, clip, onClip }: Props) {
   const compiled = useMemo(() => compileCircuit(circuit), [circuit]);
   const sources = circuit.components.filter((p) => p.kind === 'voltageSource');
   const [selectedSource, setSource] = useState(''),
@@ -105,7 +109,7 @@ export function AudioBench({ circuit, example, onExample, onEditor, clip, onClip
       (circuit.audioProbes ?? [])
         .flatMap((p) => {
           const node = compiled.portToNode[p.componentId + ':' + p.portId];
-          return node && node !== '0' ? [{ name: p.label, node }] : [];
+          return node && node !== '0' ? [{ name: p.label, node, key: p.componentId + ':' + p.portId }] : [];
         })
         .slice(0, 7),
     [circuit.audioProbes, compiled],
@@ -131,17 +135,18 @@ export function AudioBench({ circuit, example, onExample, onEditor, clip, onClip
       ),
     [compiled, circuit.components],
   );
-  const extra = nodes.includes(probe)
-    ? probe
+  const pinnedNode = compiled.portToNode[probe];
+  const extra = nodes.includes(pinnedNode)
+    ? pinnedNode
     : !named.length
       ? (nodes.find((n) => n !== compiled.portToNode[source + ':positive']) ?? nodes[0])
       : '';
   const outputs = useMemo(
     () =>
       extra && !named.some((p) => p.node === extra)
-        ? [...named, { name: pinLabels[extra], node: extra }]
+        ? [...named, { name: pinLabels[extra], node: extra, key: probe || compiled.nodeToPorts[extra][0] }]
         : named,
-    [extra, named, pinLabels],
+    [extra, named, pinLabels, probe, compiled],
   );
   const [render, setRender] = useState<{
     tracks: Float32Array[];
@@ -150,7 +155,7 @@ export function AudioBench({ circuit, example, onExample, onEditor, clip, onClip
   }>({ tracks: EMPTY, progress: 0 });
   useEffect(() => {
     setRender({ tracks: EMPTY, progress: 0 });
-    if (!source || !outputs.length) return;
+    if (editing || live || !source || !outputs.length) return;
     const worker = new Worker(new URL('audio-worker.js', document.baseURI), { type: 'module' });
     worker.onmessage = ({ data }) => {
       if (data.result) setRender({ tracks: [clip.samples, ...data.result], progress: 1 });
@@ -171,7 +176,7 @@ export function AudioBench({ circuit, example, onExample, onEditor, clip, onClip
       rate: RATE,
     });
     return () => worker.terminate();
-  }, [compiled, source, outputs, clip]);
+  }, [compiled, source, outputs, clip, editing, live]);
   const labels = ['Input', ...outputs.map((p) => p.name)];
   const selected = Math.min(bus, labels.length - 1);
   const data = render.tracks[selected],
@@ -277,7 +282,6 @@ export function AudioBench({ circuit, example, onExample, onEditor, clip, onClip
       }
     }
   }
-  const [live, setLive] = useState(() => new URLSearchParams(location.search).get('live') === '1');
   const ready = !!data && !loading && !recording;
   const duration = clip.samples.length / RATE;
   const peak = useMemo(() => {
@@ -292,14 +296,17 @@ export function AudioBench({ circuit, example, onExample, onEditor, clip, onClip
   }, [clip]);
   const scale = Math.max(1, Math.ceil(Math.max(peak, selected ? inputPeak : 0)));
   return (
-    <div className="ab">
+    <div className={editing ? "ab ab-docked" : "ab"}>
       {live && (
         <LiveInput
           clip={clip}
           onFile={openFile}
           fileStatus={message}
           decoding={loading}
-          initialBus={selected}
+          editing={editing}
+          onEditor={onEditor}
+          onAudio={onAudio}
+          initialBus={selected || (outputs.length ? 1 : 0)}
           input={compiled.input}
           source={source}
           sourceLabel={sources.find((s) => s.id === source)?.label ?? source}
@@ -307,6 +314,7 @@ export function AudioBench({ circuit, example, onExample, onEditor, clip, onClip
           onClose={() => setLive(false)}
         />
       )}
+      {!editing && <>
       <header className="ab-head">
         <div className="ab-head-inner">
           <a className="ab-brand" href="#editor" onClick={onEditor}>
@@ -523,7 +531,7 @@ export function AudioBench({ circuit, example, onExample, onEditor, clip, onClip
                   aria-label="Probe node"
                   value={extra}
                   onChange={(e) => {
-                    setProbe(e.target.value);
+                    setProbe(compiled.nodeToPorts[e.target.value]?.[0] ?? '');
                     const n = named.findIndex((p) => p.node === e.target.value);
                     setBus(!e.target.value ? 0 : n >= 0 ? n + 1 : named.length + 1);
                   }}
@@ -629,7 +637,7 @@ export function AudioBench({ circuit, example, onExample, onEditor, clip, onClip
           )}
           <span>Local audio · 30 s preview</span>
         </div>
-      </main>
+      </main></>}
     </div>
   );
 }

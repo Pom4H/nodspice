@@ -144,6 +144,14 @@ reuse a discrete state transition assembled from the MNA stamps. Diodes use
 the nonlinear solve for each sample. Op-amps are ground-referenced linear VCVSs
 with editable open-loop gain. Supply rails, slew rate and bandwidth are unmodelled.
 
+While monitoring, choose **Edit schematic**. The monitor bar stays above the
+editor. Select a filtered output, click a component and confirm its new value
+with Enter or by leaving the field. Electrical edits crossfade to the new
+circuit over 8 ms while the same microphone or looping clip keeps running.
+Moving a component or changing its label does not rebuild the audio model.
+If a replacement model cannot be solved, the monitor reports the error and
+continues playing the last valid circuit until the circuit is repaired.
+
 ## License
 
 MIT.

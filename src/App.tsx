@@ -82,13 +82,14 @@ export default function App() {
   const [initial] = useState(loadInitialState);
   const audioLocation = () => location.hash === '#audio' || (!location.hash && new URLSearchParams(location.search).get('view') === 'audio');
   const [audioView,setAudioView] = useState(audioLocation);
+  const [liveOpen,setLiveOpen] = useState(() => new URLSearchParams(location.search).get('live') === '1');
   const [audioClip,setAudioClip] = useState<Clip|null>(null);
   useEffect(() => {
     const sync = () => setAudioView(audioLocation());
     window.addEventListener('hashchange',sync);
     return () => window.removeEventListener('hashchange',sync);
   },[]);
-  useEffect(()=>{if(audioView&&!audioClip)setAudioClip(demoClip());},[audioView,audioClip]);
+  useEffect(()=>{if((audioView||liveOpen)&&!audioClip)setAudioClip(demoClip());},[audioView,liveOpen,audioClip]);
   const [document, setDocument] = useState<CircuitDocument>(initial.document);
   const [exampleId, setExampleId] = useState<ExampleId | null>(initial.exampleId);
   const [selected, setSelected] = useState<SelectedItem>(null);
@@ -380,9 +381,14 @@ export default function App() {
     ? `${formatCurrent(runPeak.magnitude)} · ${formatTime(runPeak.time)}`
     : 'No transient peak';
 
-  if(audioView && audioClip) return <AudioBench circuit={document} example={exampleId} onExample={chooseExample}
-    clip={audioClip} onClip={setAudioClip} onEditor={()=>{location.hash='editor';setAudioView(false);}}/>;
+  function showAudio() { location.hash='audio'; setAudioView(true); }
+  function showEditor() { location.hash='editor'; setAudioView(false); }
   return (
+    <div className={!audioView && liveOpen && audioClip ? 'editing-with-monitor' : undefined}>
+      {(audioView || liveOpen) && audioClip && <AudioBench circuit={document} example={exampleId}
+        onExample={chooseExample} clip={audioClip} onClip={setAudioClip} onEditor={showEditor}
+        onAudio={showAudio} editing={!audioView} live={liveOpen} setLive={setLiveOpen}/>}
+      {(!audioView || !audioClip) &&
     <div className="app-shell">
       <header className="topbar">
         <div className="brand-lockup">
@@ -557,6 +563,7 @@ export default function App() {
             : 'Custom circuit · changes saved locally'}
         </span>
       </footer>
+    </div>}
     </div>
   );
 }

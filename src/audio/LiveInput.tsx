@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SolverCircuitInput } from '../domain/types';
 import { RATE, type Clip } from './source';
 
@@ -6,7 +6,10 @@ type Props = {
   input: SolverCircuitInput;
   source: string;
   sourceLabel: string;
-  outputs: { node: string; name: string }[];
+  outputs: { node: string; name: string; key: string }[];
+  editing: boolean;
+  onEditor: () => void;
+  onAudio: () => void;
   clip: Clip;
   onFile: (file: File) => Promise<void>;
   decoding: boolean;
@@ -23,6 +26,8 @@ type Session = {
   player?: AudioBufferSourceNode;
   node?: AudioWorkletNode;
   gain?: GainNode;
+  signature?: string;
+  revision?: number;
 };
 type Reading = { scope: Float32Array; cursor: number; peak: number; frames: number };
 
@@ -57,6 +62,9 @@ export function LiveInput({
   outputs,
   clip,
   initialBus,
+  editing,
+  onEditor,
+  onAudio,
   onFile,
   decoding,
   fileStatus,
@@ -68,7 +76,16 @@ export function LiveInput({
   const [mode, setMode] = useState<Mode>('device'),
     [device, setDevice] = useState('');
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]),
-    [bus, setBus] = useState(initialBus);
+    [probeKey, setProbeKey] = useState(outputs[initialBus - 1]?.key ?? '');
+  const bus = outputs.findIndex((p) => p.key === probeKey) + 1;
+  const setBus = (index: number) => setProbeKey(outputs[index - 1]?.key ?? '');
+  const signature = useMemo(
+    () => JSON.stringify({ circuit: input, source, probes: outputs.map((o) => o.node) }),
+    [input, source, outputs],
+  );
+  const desired = useRef(signature);
+  desired.current = signature;
+  const [editNotice, setEditNotice] = useState('');
   const [phase, setPhase] = useState<'idle' | 'starting' | 'live'>('idle'),
     [status, setStatus] = useState('');
   const [volume, setVolume] = useState(0.6),
@@ -76,14 +93,33 @@ export function LiveInput({
   const busRef = useRef(bus),
     levelRef = useRef(volume);
   useEffect(() => {
-    const el = dialog.current!;
+    const el = dialog.current;
+    if (!el) return;
     el.showModal();
-    return () => {
-      el.close();
+    return () => el.close();
+  }, [editing]);
+  useEffect(
+    () => () => {
       release(active.current);
       active.current = null;
-    };
-  }, []);
+    },
+    [],
+  );
+  useEffect(() => {
+    const run = active.current;
+    if (phase !== 'live' || !run?.node || run.signature === signature) return;
+    const timer = window.setTimeout(() => {
+      if (run !== active.current) return;
+      run.signature = signature;
+      run.revision = (run.revision ?? 0) + 1;
+      setEditNotice('Applying edit…');
+      run.node!.port.postMessage({
+        patch: { ...JSON.parse(signature), bus: busRef.current },
+        revision: run.revision,
+      });
+    }, 24);
+    return () => clearTimeout(timer);
+  }, [signature, phase]);
   useEffect(() => {
     busRef.current = bus;
     active.current?.node?.port.postMessage({ bus });
@@ -118,6 +154,7 @@ export function LiveInput({
   function stop(message = '') {
     release(active.current);
     active.current = null;
+    setEditNotice('');
     setPhase('idle');
     setStatus(message);
     setReading({ wave: '', peak: 0, frames: 0, rate: 0 });
@@ -189,6 +226,8 @@ export function LiveInput({
       const gain = context.createGain();
       gain.gain.value = 0;
       session.gain = gain;
+      const currentSignature = desired.current;
+      session.signature = currentSignature;
       const node = new AudioWorkletNode(context, 'nodespice-circuit-monitor', {
         numberOfInputs: 1,
         numberOfOutputs: 1,
@@ -197,9 +236,7 @@ export function LiveInput({
         channelCountMode: 'explicit',
         processorOptions: {
           wasm,
-          circuit: input,
-          source,
-          probes: outputs.map((o) => o.node),
+          ...JSON.parse(currentSignature),
           bus: busRef.current,
         },
       });
@@ -210,6 +247,13 @@ export function LiveInput({
       };
       node.port.onmessage = ({ data }) => {
         if (signal.aborted) return;
+        if (data.patchError || data.applied) {
+          if (data.revision === session.revision)
+            setEditNotice(
+              data.patchError ? 'Last valid circuit playing · ' + data.patchError : 'Edit applied',
+            );
+          return;
+        }
         if (data.error) {
           stop(data.error);
           return;
@@ -246,6 +290,37 @@ export function LiveInput({
         );
     }
   }
+  if (editing)
+    return (
+      <section className="live-edit-bar" aria-label="Live circuit monitor">
+        <strong>Live monitor</strong>
+        <label>
+          Output{' '}
+          <select
+            aria-label="Live monitor output"
+            value={bus}
+            onChange={(e) => setBus(+e.target.value)}
+          >
+            {['Input (dry)', ...outputs.map((o) => o.name)].map((name, i) => (
+              <option key={i} value={i}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <output>{reading.peak.toFixed(3)} V peak</output>
+        <span role="status" title={editNotice || status}>
+          {editNotice || status || 'Ready'}
+        </span>
+        <button onClick={onAudio}>Audio setup</button>
+        <button onClick={() => (phase === 'idle' ? void start() : stop())}>
+          {phase === 'idle' ? 'Listen live' : phase === 'starting' ? 'Cancel' : 'Stop monitoring'}
+        </button>
+        <button onClick={onClose} aria-label="Close live monitor">
+          ×
+        </button>
+      </section>
+    );
   return (
     <dialog ref={dialog} className="ab-live" onCancel={onClose} aria-labelledby="live-title">
       <div className="ab-panel-head">
@@ -341,7 +416,8 @@ export function LiveInput({
           ))}
         </div>
         <p role="status">
-          {status ||
+          {editNotice ||
+            status ||
             (mode === 'device'
               ? 'Connect your instrument and listen on headphones.'
               : 'The loaded clip loops through the live circuit.')}
@@ -357,6 +433,7 @@ export function LiveInput({
           >
             {phase === 'live' ? 'Stop monitoring' : phase === 'starting' ? 'Cancel' : 'Listen live'}
           </button>
+          <button onClick={onEditor}>Edit schematic</button>
           <label className="ab-live-volume">
             Volume{' '}
             <input
