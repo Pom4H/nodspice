@@ -45,13 +45,7 @@ function isCircuitDocument(value: unknown): value is CircuitDocument {
 function loadInitialState(): InitialState {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
-    if (!stored) {
-      return {
-        document: autoLayoutCircuit(cloneExample('rc-divider')),
-        exampleId: 'rc-divider',
-      };
-    }
-    const parsed: unknown = JSON.parse(stored);
+    const parsed: unknown = stored ? JSON.parse(stored) : null;
     if (isCircuitDocument(parsed)) {
       const requested = new URLSearchParams(location.search).get('example');
       const id = EXAMPLES.find(e=>e.id===requested && e.document.name===parsed.name)?.id ?? null;
@@ -60,9 +54,12 @@ function loadInitialState(): InitialState {
   } catch {
     // Fall through to the bundled starter circuit.
   }
+  if (new URLSearchParams(location.search).get('embed') === '1') {
+    return { document: autoLayoutCircuit(cloneExample('rc-divider')), exampleId: 'rc-divider' };
+  }
   return {
-    document: autoLayoutCircuit(cloneExample('rc-divider')),
-    exampleId: 'rc-divider',
+    document: cloneExample('draftdrive'),
+    exampleId: 'draftdrive',
   };
 }
 
@@ -80,16 +77,24 @@ function wireExists(wires: Wire[], first: TerminalRef, second: TerminalRef): boo
 
 export default function App() {
   const [initial] = useState(loadInitialState);
-  const audioLocation = () => location.hash === '#audio' || (!location.hash && new URLSearchParams(location.search).get('view') === 'audio');
-  const [audioView,setAudioView] = useState(audioLocation);
-  const [liveOpen,setLiveOpen] = useState(() => new URLSearchParams(location.search).get('live') === '1');
-  const [audioClip,setAudioClip] = useState<Clip|null>(null);
+  const audioLocation = () => {
+    const params = new URLSearchParams(location.search);
+    if (location.hash) return location.hash === '#audio';
+    if (params.has('view')) return params.get('view') === 'audio';
+    return params.get('embed') !== '1' && initial.document.components.some(part => part.kind === 'potentiometer');
+  };
+  const [audioView, setAudioView] = useState(audioLocation);
+  const [audioClip, setAudioClip] = useState<Clip | null>(() =>
+    audioView || new URLSearchParams(location.search).get('live') === '1' ? demoClip() : null);
+  const [importError, setImportError] = useState('');
   useEffect(() => {
     const sync = () => setAudioView(audioLocation());
-    window.addEventListener('hashchange',sync);
-    return () => window.removeEventListener('hashchange',sync);
-  },[]);
-  useEffect(()=>{if((audioView||liveOpen)&&!audioClip)setAudioClip(demoClip());},[audioView,liveOpen,audioClip]);
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, [initial]);
+  useEffect(() => {
+    if (audioView && !audioClip) setAudioClip(demoClip());
+  }, [audioView, audioClip]);
   const [document, setDocument] = useState<CircuitDocument>(initial.document);
   const [exampleId, setExampleId] = useState<ExampleId | null>(initial.exampleId);
   const [selected, setSelected] = useState<SelectedItem>(null);
@@ -353,6 +358,7 @@ export default function App() {
 
   const importDocument = async (file: File | undefined) => {
     if (!file) return;
+    setImportError('');
     try {
       const parsed: unknown = JSON.parse(await file.text());
       if (!isCircuitDocument(parsed)) throw new Error('Unsupported document structure');
@@ -364,7 +370,7 @@ export default function App() {
       playback.setFrame(0);
       setPlaying(parsed.analysis.mode === 'transient');
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : 'Cannot import circuit');
+      setImportError(error instanceof Error ? error.message : 'Cannot import circuit');
     } finally {
       if (fileInput.current) fileInput.current.value = '';
     }
@@ -390,10 +396,10 @@ export default function App() {
   function showAudio() { location.hash='audio'; setAudioView(true); }
   function showEditor() { location.hash='editor'; setAudioView(false); }
   return (
-    <div className={!audioView && liveOpen && audioClip ? 'editing-with-monitor' : undefined}>
-      {(audioView || liveOpen) && audioClip && <AudioBench circuit={document} example={exampleId}
+    <div className={!audioView && audioClip ? 'editing-with-monitor' : undefined}>
+      {audioClip && <AudioBench circuit={document} example={exampleId}
         onExample={chooseExample} onUpdateComponent={updateComponent} clip={audioClip} onClip={setAudioClip} onEditor={showEditor}
-        onAudio={showAudio} editing={!audioView} live={liveOpen} setLive={setLiveOpen}/>}
+        editing={!audioView}/>}
       {(!audioView || !audioClip) &&
     <div className="app-shell">
       <header className="topbar">
@@ -430,7 +436,7 @@ export default function App() {
           </span>
         </div>
 
-        <div className="topbar-actions"><button type="button" className="audio-entry" onClick={()=>{location.hash='audio';setAudioView(true);}}>Audio bench</button>
+        <div className="topbar-actions"><button type="button" className="audio-entry" onClick={showAudio}>К звуку</button>
           <button
             type="button"
             className="theme-toggle"
@@ -465,6 +471,7 @@ export default function App() {
         </div>
       </header>
 
+      {importError && <p role="alert">Import failed: {importError}</p>}
       <Toolbar
         exampleId={exampleId}
         playing={playing}

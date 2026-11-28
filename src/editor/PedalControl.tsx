@@ -28,7 +28,7 @@ export function PedalControl({ pedal, onUpdate }: Props) {
         <span><strong>Tone</strong><b>{tone}%</b></span>
         <input aria-label="Tone" type="range" min="0" max="100" value={tone}
           aria-valuetext={tone + ' percent brightness'} onChange={e => update({ position: 100 - e.currentTarget.valueAsNumber })} />
-        <small><span>Dark</span><span>Bright</span></small>
+        <small><span>Темнее</span><span>Ярче</span></small>
       </label>
       <label className="pedal-param">
         <span><strong>Tempo</strong><b>{pedal.properties.tempo === undefined ? 'Off' : tempo + ' BPM'}</b></span>
@@ -39,12 +39,12 @@ export function PedalControl({ pedal, onUpdate }: Props) {
         <small><span>40</span><span>240</span></small>
       </label>
       <div className="pedal-actions">
-        <button type="button" className="pedal-tap" aria-label="Tap tempo" title="Tap twice or more to set BPM" onClick={tap}>
-          {waiting ? 'Tap again' : 'Tap tempo'}
+        <button type="button" className="pedal-tap" aria-label="Настучать темп" title="Нажмите дважды или больше в такт" onClick={tap}>
+          {waiting ? 'Ещё раз' : 'Настучать темп'}
         </button>
-        <button type="button" className="pedal-switch" aria-label="Bypass pedal" aria-pressed={bypassed}
+        <button type="button" className="pedal-switch" aria-label="Обход эффекта" aria-pressed={bypassed}
           onClick={() => update({ bypassed: !bypassed })}>
-          <i aria-hidden="true" />{bypassed ? 'Bypassed' : 'Effect on'}
+          <i aria-hidden="true" />{bypassed ? 'Обход включён' : 'Обход'}
         </button>
       </div>
     </div>

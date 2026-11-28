@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { PedalControl } from '../editor/PedalControl';
 import type { SolverCircuitInput, PedalPot } from '../domain/types';
 import { RATE, type Clip } from './source';
@@ -13,13 +14,17 @@ type Props = {
   outputs: { node: string; name: string; key: string }[];
   editing: boolean;
   onEditor: () => void;
-  onAudio: () => void;
   clip: Clip;
-  onFile: (file: File) => Promise<void>;
+  onFile: (file: File) => Promise<Clip | undefined>;
   decoding: boolean;
   fileStatus: string;
   initialBus: number;
-  onClose: () => void;
+  recording: boolean;
+  onStart: () => void;
+  onMonitorActive: (active: boolean) => void;
+  toolsOpen: boolean;
+  onToolsToggle: (open: boolean) => void;
+  children: ReactNode;
 };
 type Mode = 'device' | 'clip' | 'guitar';
 type Session = {
@@ -73,20 +78,20 @@ export function LiveInput({
   initialBus,
   editing,
   onEditor,
-  onAudio,
   onFile,
   decoding,
   fileStatus,
-  onClose,
+  recording, onStart, onMonitorActive, toolsOpen, onToolsToggle, children,
 }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null),
-    active = useRef<Session | null>(null);
+  const active = useRef<Session | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const sourceChoice = useRef(0);
   const [mode, setMode] = useState<Mode>(initialMode),
     [device, setDevice] = useState('');
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]),
     [probeKey, setProbeKey] = useState(outputs[initialBus - 1]?.key ?? '');
-  const bus = outputs.findIndex((p) => p.key === probeKey) + 1;
+  const matchedBus = outputs.findIndex(p => p.key === probeKey);
+  const bus = probeKey && matchedBus < 0 ? Math.min(1, outputs.length) : matchedBus + 1;
   const setBus = (index: number) => setProbeKey(outputs[index - 1]?.key ?? '');
   const signature = useMemo(
     () => JSON.stringify({ circuit: input, source, probes: outputs.map((o) => o.node) }),
@@ -99,14 +104,11 @@ export function LiveInput({
     [status, setStatus] = useState('');
   const [volume, setVolume] = useState(0.6),
     [reading, setReading] = useState({ wave: '', peak: 0, frames: 0, rate: 0 });
+  const showingScope = useRef(false);
+  showingScope.current = toolsOpen && !editing;
   const busRef = useRef(bus),
     levelRef = useRef(volume);
-  useEffect(() => {
-    const el = dialog.current;
-    if (!el) return;
-    el.showModal();
-    return () => el.close();
-  }, [editing]);
+  useEffect(() => { onMonitorActive(phase !== 'idle'); }, [phase, onMonitorActive]);
   useEffect(
     () => () => {
       release(active.current);
@@ -170,19 +172,20 @@ export function LiveInput({
     setStatus(message);
     setReading({ wave: '', peak: 0, frames: 0, rate: 0 });
   }
-  async function start(selectedMode = mode, selectedDevice = device) {
+  async function start(selectedMode = mode, selectedDevice = device, selectedClip = clip) {
+    onStart();
     stop();
     let run: Session | null = null;
     try {
       if (selectedMode === 'device' && !navigator.mediaDevices?.getUserMedia)
-        throw new Error('Device input requires HTTPS or localhost.');
+        throw new Error('Для входа с устройства откройте страницу по HTTPS или на localhost.');
       const context = new AudioContext({ latencyHint: 'interactive' });
       run = { context, cancel: new AbortController() };
       active.current = run;
       const session = run,
         signal = session.cancel.signal;
       setPhase('starting');
-      setStatus(selectedMode === 'device' ? 'Connecting input device…' : 'Connecting clip…');
+      setStatus(selectedMode === 'device' ? 'Подключение входа…' : 'Загрузка звука…');
       // Resume in the click handler, before awaiting permission or assets (mobile browsers).
       const resumed = context.resume();
       const prepareDrive = async () => {
@@ -190,18 +193,18 @@ export function LiveInput({
           let buffer: AudioBuffer;
           if (selectedMode === 'guitar') {
             const res = await fetch(new URL('strat-loop.mp3', document.baseURI), { signal });
-            if (!res.ok) throw new Error('Could not load the guitar loop.');
+            if (!res.ok) throw new Error('Не удалось загрузить гитарный луп.');
             buffer = await context.decodeAudioData(await res.arrayBuffer());
             if (signal.aborted) return;
           } else {
-            buffer = context.createBuffer(1, clip.samples.length, RATE);
-            buffer.getChannelData(0).set(clip.samples);
+            buffer = context.createBuffer(1, selectedClip.samples.length, RATE);
+            buffer.getChannelData(0).set(selectedClip.samples);
           }
           const player = context.createBufferSource();
           player.buffer = buffer;
           player.loop = true;
           session.drive = player;
-          return { label: selectedMode === 'guitar' ? 'Stratocaster DI' : clip.name, player };
+          return { label: selectedMode === 'guitar' ? 'Stratocaster DI' : selectedClip.name, player };
         }
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: {
@@ -218,7 +221,7 @@ export function LiveInput({
         session.stream = stream;
         const track = stream.getAudioTracks()[0];
         track.onended = () => {
-          if (active.current === session) stop('Input disconnected. Choose another device.');
+          if (active.current === session) stop('Вход отключён. Выберите другое устройство.');
         };
         session.drive = context.createMediaStreamSource(stream);
         const all = await navigator.mediaDevices.enumerateDevices();
@@ -262,14 +265,14 @@ export function LiveInput({
       session.node = node;
       node.onprocessorerror = () => {
         if (active.current === session)
-          stop('The live circuit processor stopped. Try reconnecting.');
+          stop('Обработка звука остановилась. Запустите её снова.');
       };
       node.port.onmessage = ({ data }) => {
         if (signal.aborted) return;
         if (data.patchError || data.applied) {
           if (data.revision === session.revision)
             setEditNotice(
-              data.patchError ? 'Last valid circuit playing · ' + data.patchError : 'Edit applied',
+              data.patchError ? 'Сохранён последний рабочий вариант · ' + data.patchError : 'Edit applied',
             );
           return;
         }
@@ -288,7 +291,7 @@ export function LiveInput({
           setStatus(drive.label);
           return;
         }
-        if (data.scope) {
+        if (data.scope && showingScope.current) {
           const r = data as Reading;
           setReading({
             wave: scopePath(r.scope, r.cursor),
@@ -302,7 +305,7 @@ export function LiveInput({
       if (active.current === run)
         stop(
           e instanceof DOMException && e.name === 'NotAllowedError' && selectedMode === 'device'
-            ? 'Allow microphone access in your browser, or select Loaded clip to listen to a file.'
+            ? 'Разрешите доступ к микрофону или выберите гитарный луп.'
             : e instanceof Error
               ? e.message
               : String(e),
@@ -316,89 +319,71 @@ export function LiveInput({
         onUpdatePedal(next);
       }} />
   );
-  if (editing)
-    return (
-      <section className="live-edit-bar" aria-label="Live circuit monitor">
-        <strong>Live monitor</strong>
-        {pedalControl}
-        <label>
-          Output{' '}
-          <select
-            aria-label="Live monitor output"
-            value={bus}
-            onChange={(e) => setBus(+e.target.value)}
-          >
-            {['Input (dry)', ...outputs.map((o) => o.name)].map((name, i) => (
-              <option key={i} value={i}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <output>{reading.peak.toFixed(3)} V peak</output>
-        <span role="status" title={editNotice || status}>
-          {editNotice || status || 'Ready'}
-        </span>
-        <button onClick={onAudio}>Audio setup</button>
-        <button onClick={() => (phase === 'idle' ? void start() : stop())}>
-          {phase === 'idle' ? 'Listen live' : phase === 'starting' ? 'Cancel' : 'Stop monitoring'}
-        </button>
-        <button onClick={onClose} aria-label="Close live monitor">
-          ×
-        </button>
-      </section>
-    );
+  const playButton = (
+    <button type="button" className="stage-play" onClick={() => phase === 'idle' ? void start() : stop()}
+      disabled={phase === 'idle' && (recording || decoding || !source || !outputs.length)}>
+      <span aria-hidden="true">{phase === 'idle' ? '▶' : '■'}</span>
+      {phase === 'starting' ? 'Отмена' : phase === 'live' ? 'Стоп' : mode === 'device' ? 'Слушать вход' : 'Играть'}
+    </button>
+  );
+  const notice = editNotice.startsWith('Сохранён') ? editNotice : status;
+  if (editing) {
+    if (phase === 'idle' && !notice) return null;
+    return <section className="live-edit-bar" aria-label="Звук схемы">
+      <strong>{phase === 'live' ? 'Звук включён' : 'Звук'}</strong>
+      <span role="status">{notice}</span>{playButton}
+    </section>;
+  }
   return (
-    <dialog ref={dialog} className="ab-live" onCancel={onClose} aria-labelledby="live-title">
-      <div className="ab-panel-head">
-        <h2 id="live-title">{pedal ? pedal.label : 'Live input'}</h2>
-        <button autoFocus onClick={onClose} aria-label="Close live input">
-          ×
-        </button>
-      </div>
-      <div className="ab-live-body">
-        <label>
-          Sound source
-          <select
-            value={mode}
-            onChange={(e) => {
+    <main className="pedal-stage">
+      <header className="stage-header">
+        <span className="stage-brand">NodeSpice</span>
+        <button type="button" disabled={recording || decoding} onClick={onEditor}>Схема</button>
+      </header>
+      <div className="stage-content">
+        <section className="stage-instrument" aria-label="Педаль">
+          <h1>{pedal?.label ?? 'Монитор схемы'}</h1>
+          {pedalControl}
+        </section>
+        <div className="stage-source">
+          <label className="stage-input">Источник
+            <select value={mode} onChange={e => {
+              sourceChoice.current++;
+              if (e.target.value === 'pick') {
+                fileInput.current?.click();
+                return;
+              }
               const next = e.target.value as Mode;
               setMode(next);
+              setStatus('');
+              setEditNotice('');
               if (phase !== 'idle') void start(next, device);
-              else setStatus('');
-            }}
-          >
-            <option value="device">Microphone / audio interface</option>
-            <option value="guitar">Guitar loop · Stratocaster DI</option>
-            <option value="clip">Loaded clip · {clip.name}</option>
-          </select>
-        </label>
-        {mode === 'clip' && (
-          <div>
-            <button disabled={decoding} onClick={() => fileInput.current?.click()}>
-              Open audio file
-            </button>
-            <input
-              ref={fileInput}
-              type="file"
-              hidden
-              aria-label="Live audio file"
-              accept="audio/*,.wav,.mp3,.m4a,.flac,.ogg,.webm"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = '';
-                if (f) {
-                  stop();
-                  void onFile(f);
-                }
-              }}
-            />
-            {fileStatus && <p role="status">{fileStatus}</p>}
-          </div>
-        )}
+            }}>
+              <option value="guitar">Гитарный луп · Stratocaster</option>
+              <option value="device">Микрофон / аудиоинтерфейс</option>
+              {(mode === 'clip' || clip.detail !== 'Built-in loop') && <option value="clip">{clip.name}</option>}
+              <option value="pick">Открыть аудиофайл…</option>
+            </select>
+          </label>
+          {playButton}
+        </div>
+        <input ref={fileInput} type="file" hidden aria-label="Аудиофайл"
+          accept="audio/*,.wav,.mp3,.m4a,.flac,.ogg,.webm"
+          onChange={async e => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+            const request = ++sourceChoice.current;
+            const run = active.current;
+            const decoded = await onFile(file);
+            if (!decoded || request !== sourceChoice.current || active.current !== run) return;
+            setMode('clip');
+            if (run) void start('clip', device, decoded);
+          }} />
+        {fileStatus && <p className="stage-status" role="status">{fileStatus}</p>}
         {mode === 'device' && (
-          <label>
-            Input device
+          <label className="stage-input">
+            Входное устройство
             <select
               value={device}
               onChange={(e) => {
@@ -406,7 +391,7 @@ export function LiveInput({
                 if (phase !== 'idle') void start(mode, e.target.value);
               }}
             >
-              <option value="">System default</option>
+              <option value="">Системный вход</option>
               {devices.map((d, i) => (
                 <option key={d.deviceId} value={d.deviceId}>
                   {d.label || 'Audio input ' + (i + 1)}
@@ -415,8 +400,15 @@ export function LiveInput({
             </select>
           </label>
         )}
-        {pedalControl}
-        <div className="ab-timebar">
+        {(!source || !outputs.length || recording || (notice && (phase !== 'live' || notice === editNotice)) || (mode === 'device' && phase === 'idle')) && (
+          <p className="stage-status" role="status">{!source || !outputs.length ? 'Для прослушивания подключите источник напряжения и выход схемы.' :
+            recording ? 'Идёт запись клипа.' : notice || 'Подключите инструмент и наденьте наушники.'}</p>
+        )}
+        <details className="stage-tools" open={toolsOpen} onToggle={e => onToolsToggle(e.currentTarget.open)}>
+          <summary>Инструменты звука</summary>
+          {toolsOpen && <div className="stage-tools-body">
+          <h2>Прямой мониторинг</h2>
+          <div className="ab-timebar">
           <span>
             {sourceLabel} → {bus ? outputs[bus - 1]?.name : 'Input'}
           </span>
@@ -444,27 +436,8 @@ export function LiveInput({
             </button>
           ))}
         </div>
-        <p role="status">
-          {editNotice ||
-            status ||
-            (mode === 'device'
-              ? 'Connect your instrument and listen on headphones.'
-              : 'Press Listen live to play the loop through the pedal.')}
-          {phase === 'live' && reading.frames > 0
-            ? ' · ' + reading.rate / 1000 + ' kHz · ' + reading.frames + ' frames'
-            : ''}
-        </p>
-        <div className="ab-controls">
-          <button
-            disabled={decoding && mode === 'clip'}
-            className="ab-play"
-            onClick={() => (phase === 'idle' ? void start() : stop())}
-          >
-            {phase === 'live' ? 'Stop monitoring' : phase === 'starting' ? 'Cancel' : 'Listen live'}
-          </button>
-          <button onClick={onEditor}>Edit schematic</button>
           <label className="ab-live-volume">
-            Volume{' '}
+            Громкость{' '}
             <input
               type="range"
               aria-label="Live monitor volume"
@@ -475,8 +448,10 @@ export function LiveInput({
               onChange={(e) => setVolume(+e.target.value)}
             />
           </label>
-        </div>
+          {children}
+          </div>}
+        </details>
       </div>
-    </dialog>
+    </main>
   );
 }

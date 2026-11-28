@@ -88,14 +88,11 @@ type Props = {
   onUpdateComponent: (part: CircuitComponent) => void;
   onExample: (id: ExampleId) => void;
   onEditor: () => void;
-  onAudio: () => void;
   editing: boolean;
-  live: boolean;
-  setLive: (open:boolean) => void;
   clip: Clip;
   onClip: (clip: Clip) => void;
 };
-export function AudioBench({ circuit, example, onUpdateComponent, onExample, onEditor, onAudio, editing, live, setLive, clip, onClip }: Props) {
+export function AudioBench({ circuit, example, onUpdateComponent, onExample, onEditor, editing, clip, onClip }: Props) {
   const compiled = useMemo(() => compileCircuit(circuit), [circuit]);
   const sources = circuit.components.filter((p) => p.kind === 'voltageSource');
   const [selectedSource, setSource] = useState(''),
@@ -136,10 +133,10 @@ export function AudioBench({ circuit, example, onUpdateComponent, onExample, onE
       ),
     [compiled, circuit.components],
   );
-  const [liveSource, setLiveSource] = useState<'device' | 'clip' | 'guitar'>(() => {
-    const mode = new URLSearchParams(location.search).get('source');
-    return mode === 'guitar' || mode === 'clip' ? mode : 'device';
-  });
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [monitorActive, setMonitorActive] = useState(false);
+  const requestedSource = new URLSearchParams(location.search).get('source');
+  const liveSource = requestedSource === 'device' || requestedSource === 'clip' ? requestedSource : 'guitar';
   const pinnedNode = compiled.portToNode[probe];
   const extra = nodes.includes(pinnedNode)
     ? pinnedNode
@@ -162,7 +159,7 @@ export function AudioBench({ circuit, example, onUpdateComponent, onExample, onE
   }>({ tracks: EMPTY, progress: 0 });
   useEffect(() => {
     setRender({ tracks: EMPTY, progress: 0 });
-    if (editing || live || !source || !outputs.length) return;
+    if (editing || !toolsOpen || !source || !outputs.length) return;
     const worker = new Worker(new URL('audio-worker.js', document.baseURI), { type: 'module' });
     worker.onmessage = ({ data }) => {
       if (data.result) setRender({ tracks: [clip.samples, ...data.result], progress: 1 });
@@ -183,7 +180,7 @@ export function AudioBench({ circuit, example, onUpdateComponent, onExample, onE
       rate: RATE,
     });
     return () => worker.terminate();
-  }, [compiled, source, outputs, clip, editing, live]);
+  }, [compiled, source, outputs, clip, editing, toolsOpen]);
   const labels = ['Input', ...outputs.map((p) => p.name)];
   const selected = Math.min(bus, labels.length - 1);
   const data = render.tracks[selected],
@@ -196,6 +193,7 @@ export function AudioBench({ circuit, example, onUpdateComponent, onExample, onE
     [recording, setRecording] = useState(false);
   const file = useRef<HTMLInputElement>(null),
     ticket = useRef(0);
+  const pendingMic = useRef(false);
   const recorder = useRef<MediaRecorder | null>(null),
     streamRef = useRef<MediaStream | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -214,16 +212,17 @@ export function AudioBench({ circuit, example, onUpdateComponent, onExample, onE
   );
   async function load(blob: Blob, name: string, id: number) {
     setLoading(true);
-    setMessage('Decoding audio…');
+    setMessage('Чтение аудиофайла…');
     try {
       const decoded = await decodeClip(blob, name);
       if (ticket.current === id) {
         onClip(decoded);
         setMessage('');
+        return decoded;
       }
     } catch {
       if (ticket.current === id)
-        setMessage('Could not decode this file. Try WAV, MP3 or another browser-supported format.');
+        setMessage('Не удалось прочитать аудиофайл. Попробуйте WAV или MP3.');
     } finally {
       if (ticket.current === id) setLoading(false);
     }
@@ -231,11 +230,11 @@ export function AudioBench({ circuit, example, onUpdateComponent, onExample, onE
   async function openFile(f: File | undefined) {
     if (!f) return;
     if (f.size > 128 * 1024 * 1024) {
-      setMessage('Choose a file smaller than 128 MB.');
+      setMessage('Выберите файл меньше 128 МБ.');
       return;
     }
     player.stop();
-    await load(f, f.name, ++ticket.current);
+    return load(f, f.name, ++ticket.current);
   }
   async function microphone() {
     if (recorder.current?.state === 'recording') {
@@ -244,6 +243,7 @@ export function AudioBench({ circuit, example, onUpdateComponent, onExample, onE
     }
     const id = ++ticket.current;
     player.stop();
+    pendingMic.current = true;
     setMessage('Waiting for microphone…');
     setLoading(true);
     try {
@@ -254,6 +254,7 @@ export function AudioBench({ circuit, example, onUpdateComponent, onExample, onE
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
+      pendingMic.current = false;
       streamRef.current = stream;
       const rec = new MediaRecorder(stream),
         chunks: BlobPart[] = [];
@@ -283,6 +284,7 @@ export function AudioBench({ circuit, example, onUpdateComponent, onExample, onE
       }, MAX_SECONDS * 1000);
     } catch (e) {
       if (id === ticket.current) {
+        pendingMic.current = false;
         releaseMic();
         setLoading(false);
         setMessage(e instanceof Error ? e.message : String(e));
@@ -304,8 +306,7 @@ export function AudioBench({ circuit, example, onUpdateComponent, onExample, onE
   const scale = Math.max(1, Math.ceil(Math.max(peak, selected ? inputPeak : 0)));
   return (
     <div className={editing ? "ab ab-docked" : "ab"}>
-      {live && (
-        <LiveInput
+      <LiveInput
           pedal={pedal?.kind === 'potentiometer' ? pedal : undefined}
           initialMode={liveSource}
           onUpdatePedal={onUpdateComponent}
@@ -315,43 +316,29 @@ export function AudioBench({ circuit, example, onUpdateComponent, onExample, onE
           decoding={loading}
           editing={editing}
           onEditor={onEditor}
-          onAudio={onAudio}
           initialBus={selected || (outputs.length ? 1 : 0)}
           input={compiled.input}
           source={source}
           sourceLabel={sources.find((s) => s.id === source)?.label ?? source}
           outputs={outputs}
-          onClose={() => setLive(false)}
-        />
-      )}
-      {!editing && <>
-      <header className="ab-head">
-        <div className="ab-head-inner">
-          <a className="ab-brand" href="#editor" onClick={onEditor}>
-            <i>
-              <Icon name="wave" />
-            </i>
-            NodeSpice
-          </a>
-          <nav aria-label="Workspace">
-            <button onClick={onEditor}>
-              <Icon name="circuit" /> Schematic
-            </button>
-            <button aria-current="page">
-              <Icon name="wave" /> Audio bench
-            </button>
-          </nav>
-          <span className="ab-engine">
-            <i /> Rust / WASM
-          </span>
-        </div>
-      </header>
-      <main className="ab-main">
+          recording={recording}
+          onStart={player.stop}
+          onMonitorActive={setMonitorActive}
+          toolsOpen={toolsOpen}
+          onToolsToggle={open => {
+            if (!open && pendingMic.current) {
+              pendingMic.current = false;
+              ticket.current++;
+              setLoading(false);
+              setMessage('');
+            }
+            setToolsOpen(open);
+            if (!open && recorder.current?.state === 'recording') recorder.current.stop();
+          }}
+      >
+      <div className="ab-main clip-tools">
         <div className="ab-title">
-          <div>
-            <h1>Audio bench</h1>
-            <p>Listen to a signal at different points in your circuit.</p>
-          </div>
+          <h2>Клип и экспорт</h2>
           <label className="ab-circuit">
             Circuit
             <select
@@ -399,28 +386,11 @@ export function AudioBench({ circuit, example, onUpdateComponent, onExample, onE
             </button>
             <button
               className={recording ? 'ab-recording' : ''}
-              disabled={loading}
+              disabled={loading || monitorActive}
               onClick={() => void microphone()}
             >
               <Icon name="mic" />
               {recording ? 'Finish take' : 'Record mic'}
-            </button>
-            {pedal && <button disabled={loading || recording} onClick={() => {
-              player.stop();
-              setBus(outputs.findIndex(output => output.key === pedal.id + ':wiper') + 1);
-              setLiveSource(clip.detail === 'Built-in loop' ? 'guitar' : 'clip');
-              setLive(true);
-            }}>Open pedal</button>}
-            <button
-              disabled={loading || recording || !source || !outputs.length}
-              onClick={() => {
-                player.stop();
-                setLiveSource('device');
-                setLive(true);
-              }}
-            >
-              <Icon name="headphones" />
-              Live input
             </button>
           </div>
           <input
@@ -590,7 +560,8 @@ export function AudioBench({ circuit, example, onUpdateComponent, onExample, onE
           <div className="ab-controls">
             <button
               className="ab-play"
-              disabled={!ready}
+              title={monitorActive ? 'Сначала остановите живой звук' : undefined}
+              disabled={!ready || monitorActive}
               onClick={() =>
                 player.playing
                   ? player.stop()
@@ -654,7 +625,8 @@ export function AudioBench({ circuit, example, onUpdateComponent, onExample, onE
           )}
           <span>Local audio · 30 s preview</span>
         </div>
-      </main></>}
+      </div>
+      </LiveInput>
     </div>
   );
 }

@@ -118,14 +118,14 @@ The UI/graph boundary is designed so a future ngspice-compatible engine can impl
 
 ## Audio bench
 
-Open **Audio bench** in the editor, or launch the DraftDrive example with
-`?example=draftdrive&view=audio`. Play the built-in groove, drop an audio
-file, or record a microphone take. Microphone access requires HTTPS or localhost.
-Open **Live input** (or visit `?example=draftdrive&view=audio&live=1`), pick a
-microphone or audio interface, choose a bus, then press **Listen live**. To try
-it with a file, select **Loaded clip** and use **Open audio file**. Its first
-30 seconds loop through the same live circuit. The device input runs continuously
-until stopped. Stop or close the panel to release the input. Audio stays local.
+New sessions open directly on the DraftDrive pedal. Select the guitar loop and
+press **Играть** to listen. For an instrument, choose **Микрофон / аудиоинтерфейс**
+and **Слушать вход**. **Стоп** releases the input. To play a local recording,
+select the audio file source. Audio stays local.
+
+**Схема** opens the editor while monitoring continues. **К звуку** returns to the
+pedal. Expand **Инструменты звука** on the same page for the live scope, monitor
+bus, recording, clip timeline and WAV export. Clip rendering runs on demand.
 
 The live signal passes directly from the source through a Rust/WASM
 AudioWorklet into the monitor gain and speakers. Each render quantum is processed
@@ -144,7 +144,7 @@ reuse a discrete state transition assembled from the MNA stamps. Diodes use
 the nonlinear solve for each sample. Op-amps are ground-referenced linear VCVSs
 with editable open-loop gain. Supply rails, slew rate and bandwidth are unmodelled.
 
-While monitoring, choose **Edit schematic**. The monitor bar stays above the
+While monitoring, choose **Схема**. The monitor bar stays above the
 editor. Select a filtered output, click a component and confirm its new value
 with Enter or by leaving the field. Electrical edits crossfade to the new
 circuit over 8 ms while the same microphone or looping clip keeps running.
@@ -154,11 +154,11 @@ continues playing the last valid circuit until the circuit is repaired.
 
 DraftDrive includes a **Tone Tremolo** pedal wired into the schematic. **Tone**
 blends the U3 low-pass return with the dry input (dark to bright). **Tempo**
-sets one smooth tremolo cycle per beat, between 40 and 240 BPM. Click **Tap**
+sets one smooth tremolo cycle per beat, between 40 and 240 BPM. Click **Настучать темп**
 twice or more in time to set it by ear. The amplitude envelope moves from 30%
-to 100%. **Bypass** sends input A directly to the output and keeps both settings.
+to 100%. **Обход** sends input A directly to the output and keeps both settings.
 The schematic face, inspector and live monitor share the same controls.
-Choose **Listen live** to audition the pedal, or export **Pedal out** as WAV.
+Choose **Играть** to audition the pedal, or export **Pedal out** as WAV.
 
 Add a **Tremolo pedal** from the toolbar to wire another instance.
 A takes the dry signal, B takes the filter return, and the wiper is the
